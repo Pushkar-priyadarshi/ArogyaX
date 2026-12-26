@@ -1,0 +1,14 @@
+{
+  "name": "ArogyaX – Smart Medical Resource Redistribution",
+  "short_name": "ArogyaX",
+  "description": "Browse and donate verified durable medical equipment free or at low cost.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a1838",
+  "theme_color": "#0a1838",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
