@@ -299,10 +299,3 @@ Sign in from the **User Login** tab with the email (or the `userId`) and passwor
 | **Seller / Donor (NGO)** | `equipment@sewacare.org.in` | `NGO-BPL-2081` | `arogyax123` |
 | **Seller / Donor (Organisation)** | `assets@narmadaclinic.in` | `ORG-IND-3110` | `arogyax123` |
 | **Administrator** | `admin@arogyax.in` | `ADM-ARX-0001` | `admin123` |
-
----
-
-## Team & Academic Context
-- **Institution:** VIT Bhopal University
-- **Supervisor:** Dr. Ajeet Singh
-- **Contributors:** Pushkar Priyadarshi, Vanshika Chaudhary, Chestha Agarwal, Aman Kalyankar, Mohak Gupta, Vansh Pratap Singh Lodhi
