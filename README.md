@@ -19,6 +19,7 @@ ArogyaX is a moderated, location-aware web platform that connects individuals, h
 
 ### 2. Recipient Portal (`recipient.html` / `index.html`)
 - **Public Browsing** of moderated `ACTIVE` listings (guests can browse without signing in).
+- **Smart Equipment Search (AI):** On the **Browse Equipment** tab only, the user can type what they need in plain words (for example "free wheelchair near Bhopal"). The AI ranks the best matching listings. The panel is hidden on all other tabs.
 - **9 Discovery Filters:** Keyword (title/brand/description), Equipment Category (8 categories), State / UT (all **36 Indian States & Union Territories**), City (**195+ cities** cascading by state), Free / Low-Cost toggle, Min/Max Price (₹), Condition (`New`, `Like New`, `Good`, `Fair`), Verified Sellers/NGOs only, and **Distance (Near Me)** — 25 / 50 / 100 / 250 / 500 km from the selected city (or the profile city) using built-in coordinates for 130+ major cities. Cities outside the coordinate map show no distance.
 - **Sorting & Pagination:** Newest, Nearest First, Price (Low to High / High to Low), Most Viewed; 12 items/page.
 - **Listing Detail Modal:** Multi-photo gallery, donor verification and rating, healthcare suitability advisory, equipment request form, wishlist bookmarking, safety reporting, and **Share** (native share / copy link + WhatsApp). Links like `recipient.html?listing=<id>` open the listing directly.
@@ -27,11 +28,13 @@ ArogyaX is a moderated, location-aware web platform that connects individuals, h
 - **Participant-Only Messaging & Wishlist.** Chat has a **Report User** button.
 
 ### 3. Seller / Donor Portal (`seller.html`)
+- **AI Listing Studio:** Sits at the top of the **Post Item (4-Step Wizard)** tab. It reads the item details and the photo, checks photo quality and originality, and drafts a title and description. Nothing is posted until the seller reviews and submits it.
 - **4-Step Equipment Posting Wizard & Edit Mode:**
   1. Item Details (with automated hard block on medicines/consumables)
   2. Pricing / Free Donation & All-India Location / Handover Preference
-  3. Photo Upload (up to 5 JPEG/PNG/WebP images ≤ 5 MB, cover selection, plus sample photo preview)
+  3. Photo Upload (4 to 5 JPEG/PNG/WebP **original** photos ≤ 5 MB each, cover selection; the wizard does not continue with fewer than 4 photos)
   4. Preview & Submission (enters `PENDING` Admin moderation)
+- **Photo Verification Gate:** The server checks every listing on create, and every edit that adds photos. A listing must have 4 to 5 photos. The server rejects a photo when it looks AI-generated, looks downloaded from the internet, does not show medical equipment, or does not match the title, category, and description. Photo origin is checked from file metadata (EXIF, XMP, PNG text chunks such as AI tool tags), the upload file name, and a Gemini vision check. If the photo check cannot run, the listing is not saved and the seller is asked to try again. Errors show in a pop-up.
 - **Listing Lifecycle Controls:** View `rejectionReason` on rejected items, edit & resubmit, and transition approved listings between `ACTIVE`, `COMPLETED`, and `UNAVAILABLE`.
 - **Incoming Request Management & Direct Messaging:** Accept or reject requests, message the requester, start/confirm a handover, and rate the requester after completion.
 - **Seller / NGO Verification tab:** Upload a document (JPEG, PNG, WebP, or PDF, ≤ 5 MB), add a note, and track the review status. Admin approval adds the Verified badge.
@@ -46,7 +49,25 @@ ArogyaX is a moderated, location-aware web platform that connects individuals, h
 - **Verification Queue:** Review seller/NGO documents, open the uploaded file, and approve (grants Verified badge) or reject with a reason.
 - **Analytics tab:** Active listings by category and state, listings created and users joined in the last 6 months, requests by status, most viewed listings, and the exchange review average.
 
-### 5. Community, Safety & Extra Features
+### 5. Equipment Reliability & Safety Verification
+
+Evidence-based verification system that checks both **physical condition** and **actual operational performance**. AI never certifies equipment: photos and AI checks are AI-ASSISTED and need human review. Only qualified, administrator-verified technicians using calibrated instruments enter test results; administrators review and approve them.
+
+- **Equipment profile & permanent identity:** Seller registers equipment (manufacturer, model, serial, purchase date, usage, accessories) and links it to a listing (optional). Each unit gets a permanent equipment ID, a secure random QR token, and a public verification page (`verify.html?t=<token>`). Relisting keeps the same identity.
+- **Dynamic inspection templates:** Code-defined templates for Wheelchairs, Nebulizers, Oxygen Concentrators and Hospital Beds, plus a generic fallback for any new category. Templates hold tests (name, description, type, expected/procedure, unit, instrument/measurement requirement, mandatory, critical), scoring weights, expected accessories and validity days. Administrators can edit weights and validity per category.
+- **Technician role (`TECHNICIAN`):** Separate from seller/NGO verification. Any non-admin user can apply with qualification details and upload credential documents (JPEG/PNG/WebP/PDF, private). Only an administrator can verify, reject, suspend or reinstate a technician. Only verified, active technicians can be assigned and submit inspections; a technician cannot inspect their own equipment.
+- **Inspection workflow:** Owner requests inspection -> admin assigns verified technician -> technician starts, enters results (PASS / FAIL / NOT_TESTED, actual measured value, unit, remarks, evidence, instrument with valid calibration), submits -> admin approves, rejects with reason, or requests additional testing (new round; old results stay append-only).
+- **Oxygen and other measured tests:** Oxygen concentration (`%`) and flow rate (`L/min`) tests require a numeric measured value and a calibrated instrument. They are never estimated from photos or AI.
+- **Reliability score (0–100):** Calculated server-side with configurable category weights (default: operational 30, physical 20, safety 20, maintenance 15, age 10, accessories 5). Breakdown saved with score history. Missing data earns zero and is listed as missing evidence. Each component shows whether it is donor-declared, technician-verified or admin-reviewed. The score is not a clinical suitability recommendation.
+- **Safety states:** `UNVERIFIED`, `INSPECTION_PENDING`, `VERIFIED`, `INSPECTION_DUE`, `QUARANTINED`, `REINSPECTION_REQUIRED`, `RETIRED`.
+- **Critical safety gates:** A failed critical safety test immediately quarantines the equipment, records a quarantine event, notifies the owner and administrators, blocks new requests and handovers, and cannot be undone by donor listing/profile edits. Missing critical/mandatory tests mark the equipment **NOT FULLY VERIFIED** (`REINSPECTION_REQUIRED`) and cannot be approved. Quarantine release needs an administrator, a documented corrective action, and a fresh inspection approved after the quarantine event.
+- **Inspection validity:** Approved inspections set `nextInspectionDueAt` from the category validity policy. Expired equipment moves to `INSPECTION_DUE`, notifies the owner and administrators once, and blocks new requests/handovers until reinspection.
+- **Maintenance history:** Append-only service/repair/purchase records with uploaded reports, service timeline, next inspection due date and reminders.
+- **AI visual defect scan:** Gemini Vision (structured flags: rust, cracks, damaged wheels/tyres, missing accessories, damaged cables, corrosion, broken components, photo consistency), OpenCV photo comparison (duplicate/current-vs-previous heuristic), and optional YOLO component detection. Each engine reports its real availability (`MODEL_UNAVAILABLE` when weights/key are missing); results are labelled AI-ASSISTED, need human review, and never change score or status.
+- **Recall & safety alerts:** Administrators record manufacturer/model/serial-range alerts with verified source name/URL, then verify them. Matching registered equipment owners and administrators are notified once; the public QR page shows the alert and its source.
+- **Private files:** Equipment evidence, maintenance reports and technician documents are stored under `uploads/equipment/` and served only through authorised endpoints. The public QR page shows no personal data, serial numbers or documents.
+
+### 6. Community, Safety & Extra Features
 - **Pickup Handover:** On an `ACCEPTED` request, either side clicks **Start Handover**. The app creates a 6-digit code. Both sides click **Confirm Handover** with that code. When both confirm, the request and listing become `COMPLETED`. A pending handover can be cancelled.
 - **Reviews:** After a completed handover, each side rates the other 1–5 with an optional comment (one review per side per exchange). The average and count show on listings, chat, request tables, and admin users.
 - **Report User:** In a chat thread, report the other user with a reason and description. Reports go to the admin queue.
@@ -80,13 +101,17 @@ The frontend ships a hand-rolled, zero-dependency design system in `styles.css`:
 ├── recipient.html      # Recipient Portal
 ├── seller.html         # Seller / Donor Portal
 ├── admin.html          # Administrator Console
+├── technician.html     # Technician Portal (qualification, docs, assigned inspections, dynamic checklist)
+├── verify.html         # Public equipment verification page (QR target, safe summary only)
+├── equipment.js        # Equipment reliability UI: seller panel, admin safety dashboard, technician portal, listing summary
 ├── app.js              # Portal UI renderer: filters + distance, handover, reviews, saved searches, verification, admin analytics/bulk actions, modals, chat, theme, accessibility & filter-drawer toggles
+├── api.js              # Fetch wrapper: credentials, base URL, CSRF double-submit header
 ├── login.js            # Auth UI: User Login, Admin Login, Google Sign-Up + OTP + create credentials, demo quick-login
 ├── store.js            # API-backed client cache, hydration & all API action helpers
 ├── i18n.js             # English <-> Hindi (हिंदी) translation dictionary & state
 ├── mock-data.js        # Presentation helpers (SVG thumbnails), India locations & city coordinate map for the distance filter
 ├── styles.css          # Design System v2 + v3 blue "Sapphire" layer: tokens, light/dark themes, components, high contrast, responsive breakpoints
-├── ai-features.js      # AI panel: recommendations, semantic search, seller assistant, preferences (with preferred condition)
+├── ai-features.js      # AI panels: Smart Equipment Search (Browse tab), AI Listing Studio (Post Item tab), recommendations, preferences
 ├── ai-widget.js        # Floating AI assistant chat widget
 ├── manifest.json       # PWA manifest (installable app)
 ├── sw.js               # Service worker: offline app shell cache (API never cached)
@@ -114,8 +139,8 @@ Browser (existing HTML/CSS/JS)
 
 - **Auth:** JWT in HttpOnly cookie (`arogyax_access`, SameSite=Lax) + non-HttpOnly `csrf_access_token` cookie echoed via the `X-CSRF-Token` header. Tokens are never exposed to JavaScript beyond the CSRF value; nothing sensitive is stored in localStorage.
 - **Tables:** `users`, `email_otp_challenges`, `categories`, `listings`, `listing_images`, `equipment_requests`, `handovers`, `reviews`, `verification_requests`, `saved_searches`, `wishlists`, `conversations`, `messages`, `notifications`, `safety_reports`, `audit_logs`, plus AI tables (`recipient_preferences`, `listing_embeddings`, `ai_analysis`, `fraud_flags`, `search_history`, `demand_forecasts`, `user_feedback`, `ai_chat_messages`).
-- **Domain rules enforced server-side:** medicine/consumable hard block, `PENDING` moderation on create/edit, request transition matrix, handover needs `ACCEPTED` request + matching 6-digit code from both sides, reviews only after completed handover (one per side), verification documents are sniffed for JPEG/PNG/WebP/PDF, saved-search alerts skip the owner and duplicate alerts, owner-only listing edits, participant-only conversations, admin-only APIs, suspend rules, category guards.
-- **Uploads:** ≤ 5 images/listing, JPEG/PNG/WebP only, ≤ 5 MB, magic-byte sniffing, random hex filenames, path-traversal-safe serving via `/api/uploads/<path>`. Verification documents go to `uploads/verification/` and may also be PDF.
+- **Domain rules enforced server-side:** medicine/consumable hard block, `PENDING` moderation on create/edit, **4 to 5 original listing photos that match the listing** (photo gate, fail-closed when the AI check is down), request transition matrix, handover needs `ACCEPTED` request + matching 6-digit code from both sides, reviews only after completed handover (one per side), verification documents are sniffed for JPEG/PNG/WebP/PDF, saved-search alerts skip the owner and duplicate alerts, owner-only listing edits, participant-only conversations, admin-only APIs, suspend rules, category guards.
+- **Uploads:** 4 to 5 images/listing (`MIN_IMAGES_PER_LISTING = 4`, `MAX_IMAGES_PER_LISTING = 5`), JPEG/PNG/WebP only, ≤ 5 MB each, magic-byte sniffing, random hex filenames, path-traversal-safe serving via `/api/uploads/<path>`. Verification documents go to `uploads/verification/` and may also be PDF.
 
 ### Backend structure
 
@@ -125,14 +150,15 @@ backend/
     __init__.py        # create_app factory, security headers, error handlers, blueprints
     config.py          # env-driven config (MySQL 8 default, JWT cookies, uploads, rate limits)
     extensions.py      # db, migrate, cors, jwt, limiter
-    models/            # user, catalog, exchange, community (handovers, reviews, verification, saved searches), comms, governance, ai
-    routes/            # auth, bootstrap (+ /api/health & frontend), listings, requests, features (handover/reviews/verification/saved searches), wishlist, messages, reports, admin, ai, admin_ai
-    services/alerts.py # notifications + audit logging
+    models/            # user, catalog, exchange, community (handovers, reviews, verification, saved searches), comms, governance, ai, reliability (17 equipment tables)
+    routes/            # auth, bootstrap (+ /api/health & frontend), listings, requests, features (handover/reviews/verification/saved searches), wishlist, messages, reports, admin, ai, admin_ai, equipment (+ admin_equipment)
+    services/alerts.py # notifications (with notify_once dedupe) + audit logging
     services/community.py # saved-search filter matching + alerts (called when a listing becomes ACTIVE)
-    services/ai/       # chatbot, listing_assistant, matching_engine, semantic_search, fraud_detection, demand_forecasting
+    services/equipment/ # templates.py (dynamic checklists), scoring.py (score, gates, quarantine, validity), files.py (private uploads)
+    services/ai/       # chatbot, listing_assistant (assistant + photo origin/match gate), equipment_vision.py (visual defect scan), matching_engine, semantic_search, fraud_detection, demand_forecasting
     utils/             # validation (domain rules), security (hashing, ids, active-user guards)
-  migrations/          # Flask-Migrate / Alembic schema migrations (3 revisions: initial, Google OAuth/OTP, community features)
-  tests/               # pytest suite (67 tests)
+  migrations/          # Flask-Migrate / Alembic schema migrations (4 revisions: initial, Google OAuth/OTP, community features, equipment reliability)
+  tests/               # pytest suite (89 tests)
   init_mysql.py        # creates MySQL DB if missing, runs migrations, seeds demo data
   seed.py              # idempotent demo seed (--reset to rebuild)
   wsgi.py              # Waitress production WSGI server entry point
@@ -183,7 +209,7 @@ The backend serves the whitelisted frontend pages directly on `http://127.0.0.1:
 
 ```powershell
 cd backend
-..\.venv\Scripts\python.exe -m pytest tests -q     # 67 passed: auth, Google OAuth/OTP sign-up, RBAC, listings/moderation, requests, wishlist, messaging, admin, AI, hardening, handover, reviews, verification, saved searches, analytics, bulk actions
+..\.venv\Scripts\python.exe -m pytest tests -q     # 89 passed: auth, Google OAuth/OTP sign-up, RBAC, listings/moderation, listing photo gate, requests, wishlist, messaging, admin, AI, hardening, handover, reviews, verification, saved searches, analytics, bulk actions, equipment reliability (20 tests)
 ```
 
 ### API summary
@@ -205,6 +231,10 @@ cd backend
 | Admin | `GET /api/admin/dashboard|analytics|listings|listings/pending|users|categories|reports|verifications` · `POST /api/admin/listings/bulk` · `PUT /api/admin/listings/:id/approve|reject` · `PUT /api/admin/users/:id/verify|suspend|reactivate` · `POST|PUT|DELETE /api/admin/categories[/:id]` · `PUT /api/admin/reports/:id/resolve` · `PUT /api/admin/verifications/:id/approve|reject` |
 | AI (User) | `GET /api/ai/status` · `POST /api/ai/listing/analyse-image` `generate-description` · `GET /api/ai/recommendations` · `GET/POST /api/ai/preferences` · `POST /api/ai/search` · `POST/GET/DELETE /api/ai/chat` · `POST /api/ai/feedback` |
 | AI (Admin) | `GET/PUT /api/admin/ai/fraud-flags` · `POST /api/admin/ai/fraud-scan` · `GET/POST /api/admin/ai/demand/*` · `POST /api/admin/ai/embeddings/rebuild` · `GET /api/admin/ai/searches` `feedback/summary` |
+| Equipment (owner) | `GET /api/equipment/my` · `POST /api/equipment` · `GET/PUT /api/equipment/:id` · `POST /api/equipment/:id/inspection-request` · `GET/POST /api/equipment/:id/maintenance` · `GET /api/equipment/:id/history` · `POST /api/equipment/:id/attachments` · `GET /api/equipment/attachments/:id` · `POST/GET /api/equipment/:id/ai-scan(s)` |
+| Equipment (technician) | `GET/POST/PUT /api/equipment/technician/me|register` · `POST /api/equipment/technician/documents` · `GET /api/equipment/technician/documents/:id` · `GET /api/equipment/technician/inspections` · `GET /api/equipment/instruments` · `GET /api/equipment/inspections/:id` · `POST .../start|results|submit` · `GET .../report` |
+| Equipment (public) | `GET /api/equipment/public/:token` · `GET /api/equipment/qr/:token.png` |
+| Equipment (admin) | `GET /api/admin/equipment/dashboard|profiles|inspections|technicians|templates|alerts|instruments` · `PUT /api/admin/equipment/inspections/:id/assign|approve|reject|request-retest` · `PUT /api/admin/equipment/profiles/:id/quarantine|release-quarantine|retire` · `PUT /api/admin/equipment/technicians/:id/verify|reject|suspend|reinstate` · `PUT /api/admin/equipment/templates/:categoryId` · `POST/PUT /api/admin/equipment/alerts[/:id/verify|archive]` · `POST /api/admin/equipment/instruments` · `POST /api/admin/equipment/instruments/:id/calibrations` |
 
 **Password reset:** `/api/auth/forgot-password` is a development-only workflow (immediate reset, gated by `AROGYAX_DEV_RESET=true`). Production requires SMTP plus emailed single-use tokens — set `AROGYAX_DEV_RESET=false` to disable the dev flow (returns 501).
 
@@ -275,11 +305,28 @@ Verify the whole stack (offline, no model downloads, no API calls):
 
 ### Gemini API key
 
+The backend loads `backend/.env` first, then the root `.env`. Put the key in `backend/.env`:
+
 ```powershell
-Copy-Item .env.example .env   # then set GEMINI_API_KEY=... in .env
+Copy-Item backend\.env.example backend\.env   # then set GEMINI_API_KEY=... in backend/.env
 ```
 
-The key is read from the environment only — never hardcode it in source or commit `.env` to Git.
+The default vision model is `gemini-3.5-flash-lite` (override with `GEMINI_MODEL`). The key is read from the environment only — never hardcode it in source or commit `.env` to Git. When the key is missing or Gemini fails, the listing photo gate rejects the listing (HTTP 503) and the seller must try again.
+
+### Equipment reliability: environment & limitations
+
+- **New dependency:** `qrcode>=7.4` (in `backend/requirements.txt`) generates QR images. Without it, the QR PNG endpoint returns HTTP 503 and the verification link still works.
+- **No new mandatory environment variables.** Existing `GEMINI_API_KEY` powers the optional Gemini visual scan. Optional: `MAX_EQUIPMENT_FILE_BYTES` (default 15 MB), `EQUIPMENT_DEFAULT_VALIDITY_DAYS` (default 180), `GEMINI_MODEL`.
+- **Migration:** run `cd backend` then `..\.venv\Scripts\python.exe init_mysql.py` to apply the `equipment_reliability` revision and add the technician role. Run `..\.venv\Scripts\python.exe seed.py` once to add the demo technician account and demo equipment profiles (idempotent).
+- **Known limitations:** no real oxygen analyzer, flow meter or electrical safety tester is connected to the server; a qualified technician must use calibrated instruments and enter the measured values, and an administrator records each instrument's calibration due date. YOLO defect detection needs trained defect weights (the bundled `equipment_yolo.pt` covers trained equipment classes only; missing weights return `MODEL_UNAVAILABLE`). The AI visual scan flags visible signs only and never proves operational safety. Inspections and quarantine rules need real qualified technicians and administrators to operate. The demo technician record is seed data, not a real credential.
+- **How to run the upgraded app:** same as before: `powershell -ExecutionPolicy Bypass -File .\start_arogyax.ps1`, then open `http://127.0.0.1:5000/`. Technician portal: `http://127.0.0.1:5000/technician.html`. Public QR verification: `http://127.0.0.1:5000/verify.html?t=<token>`.
+
+### AI features and prerequisites
+
+- **Listing photo gate:** checks 4 to 5 photos in one Gemini vision call (item is medical equipment, matches the listing, not AI-generated, not downloaded). File metadata checks run first.
+- **AI Listing Studio:** drafts a description and checks one photo with OpenCV, optional YOLO, and Gemini vision.
+- **Smart Equipment Search, recommendations, and Assist chat:** use Gemini when the key is set and fall back to local keyword logic when it is not.
+- **Optional YOLO equipment detector:** uses `ultralytics` and `ai_models/equipment_yolo.pt`. Without the trained weights, detection is skipped and the API says so; it does not fake results.
 
 ### Notes & limitations
 
@@ -299,3 +346,4 @@ Sign in from the **User Login** tab with the email (or the `userId`) and passwor
 | **Seller / Donor (NGO)** | `equipment@sewacare.org.in` | `NGO-BPL-2081` | `arogyax123` |
 | **Seller / Donor (Organisation)** | `assets@narmadaclinic.in` | `ORG-IND-3110` | `arogyax123` |
 | **Administrator** | `admin@arogyax.in` | `ADM-ARX-0001` | `admin123` |
+| **Technician (demo, verified)** | `tech@arogyax.in` | `TECH-BPL-4001` | `arogyax123` |

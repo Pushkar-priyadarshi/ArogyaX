@@ -54,6 +54,12 @@ def start_handover(request_id):
         return error
     if req.status != "ACCEPTED":
         return jsonify({"error": "Start the handover only after the request is ACCEPTED."}), 409
+
+    from ..services.equipment.scoring import equipment_exchange_error, equipment_for_listing
+
+    block_error = equipment_exchange_error(equipment_for_listing(req.listing_id))
+    if block_error:
+        return jsonify({"error": block_error}), 409
     if req.handover:
         return jsonify({"handover": req.handover.to_client(), "request": req.to_client()}), 200
     handover = Handover(
@@ -90,6 +96,12 @@ def confirm_handover(handover_id):
         return jsonify({"error": "Only exchange participants can confirm this handover."}), 403
     if handover.status != "PENDING":
         return jsonify({"error": "This handover is already closed."}), 409
+
+    from ..services.equipment.scoring import equipment_exchange_error, equipment_for_listing
+
+    block_error = equipment_exchange_error(equipment_for_listing(req.listing_id))
+    if block_error:
+        return jsonify({"error": block_error}), 409
     code = str((request.get_json(silent=True) or {}).get("code") or "").strip()
     if code != handover.code:
         return jsonify({"error": "Wrong handover code. Please check the code and try again."}), 400

@@ -241,20 +241,18 @@
       const entry = entries[i];
       if (entry instanceof Blob) {
         blobs.push({ blob: entry, name: entry.name || `photo-${i + 1}.png` });
+      } else if (entry && entry.file instanceof Blob) {
+        blobs.push({ blob: entry.file, name: entry.name || entry.file.name || `photo-${i + 1}.png` });
       } else {
         const url = typeof entry === "string" ? entry : entry && entry.imageUrl;
         if (typeof url === "string" && url.startsWith("data:")) {
           const blob = await dataUrlToBlob(url);
           if (blob) {
             const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg");
-            blobs.push({ blob, name: `photo-${i + 1}.${ext}` });
+            blobs.push({ blob, name: (entry && entry.name) || `photo-${i + 1}.${ext}` });
           }
         }
       }
-    }
-    if (!blobs.length && !isEdit) {
-      const blob = await fallbackThumbBlob(payload);
-      if (blob) blobs.push({ blob, name: "cover.png" });
     }
     return blobs;
   }
@@ -487,6 +485,9 @@
     };
 
     const blobs = await collectImageBlobs(payload, Boolean(editId));
+    if ((!editId || blobs.length) && blobs.length < 4) {
+      return { ok: false, error: "Minimum 4 photos are required. Add clear, original photos of the equipment." };
+    }
     let res;
     if (blobs.length) {
       const form = new FormData();

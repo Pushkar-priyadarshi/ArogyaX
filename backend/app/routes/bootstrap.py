@@ -31,6 +31,9 @@ ALLOWED_FRONTEND_FILES = {
     "recipient.html",
     "seller.html",
     "admin.html",
+    "technician.html",
+    "verify.html",
+    "equipment.js",
     "styles.css",
     "api.js",
     "store.js",
@@ -81,6 +84,12 @@ def health():
 
 @bootstrap_bp.get("/bootstrap")
 def bootstrap():
+    from ..services.equipment.scoring import refresh_equipment_statuses
+
+    try:
+        refresh_equipment_statuses()
+    except Exception:  # noqa: BLE001 - bootstrap must stay available
+        db.session.rollback()
     data = {
         "categories": [
             c.to_client()

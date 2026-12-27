@@ -45,14 +45,17 @@ def create_app(config_object=Config, testing=False):
     upload_dir.mkdir(parents=True, exist_ok=True)
     (upload_dir / "listings").mkdir(parents=True, exist_ok=True)
     (upload_dir / "verification").mkdir(parents=True, exist_ok=True)
+    (upload_dir / "equipment" / "technician_documents").mkdir(parents=True, exist_ok=True)
 
     from . import models  # noqa: F401  (register mappers)
     from .routes import (
         admin_ai_bp,
         admin_bp,
+        admin_equipment_bp,
         ai_bp,
         auth_bp,
         bootstrap_bp,
+        equipment_bp,
         features_bp,
         listings_bp,
         messages_bp,
@@ -74,6 +77,8 @@ def create_app(config_object=Config, testing=False):
         admin_bp,
         ai_bp,
         admin_ai_bp,
+        equipment_bp,
+        admin_equipment_bp,
     ):
         app.register_blueprint(bp)
 

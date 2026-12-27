@@ -473,6 +473,11 @@
           <div class="thumb-top-left">
             <span class="badge ${l.isFree ? "badge-green" : "badge-blue"}">${esc(l.isFree ? t("free_badge") : t("low_cost_badge"))}</span>
             <span class="badge badge-slate">${esc(I18n.tCond(l.condition))}</span>
+            ${
+              l.equipment
+                ? `<span class="badge ${l.equipment.safetyStatus === "VERIFIED" ? "badge-green" : l.equipment.safetyStatus === "QUARANTINED" ? "badge-red" : "badge-amber"}">${esc(l.equipment.safetyStatus === "VERIFIED" && l.equipment.reliabilityScore != null ? "Verified · " + l.equipment.reliabilityScore + "/100" : l.equipment.safetyStatus.replace(/_/g, " "))}</span>`
+                : ""
+            }
           </div>
           ${
             opts && opts.hideWishlist
@@ -1032,6 +1037,8 @@
           }
         </div>
       `;
+    } else if (ui.selTab === "equipment") {
+      bodyHtml = `<div id="equipment-seller-root"></div>`;
     } else if (ui.selTab === "verification") {
       bodyHtml = renderVerificationPanel(user);
     } else if (ui.selTab === "messages") {
@@ -1082,6 +1089,9 @@
         <button class="subtab ${ui.selTab === "requests" ? "active" : ""}" data-sel-tab="requests">
           ${esc(t("tab_incoming_req"))} <span class="pill-num">${pendingReqsCount}</span>
         </button>
+        <button class="subtab ${ui.selTab === "equipment" ? "active" : ""}" data-sel-tab="equipment">
+          Equipment Reliability
+        </button>
         <button class="subtab ${ui.selTab === "verification" ? "active" : ""}" data-sel-tab="verification">
           ${esc(t("tab_verification"))} ${user.isVerified ? `<span class="badge badge-green">&#10003;</span>` : `<span class="pill-num">${s.verificationRequests.filter((v) => v.status === "PENDING").length}</span>`}
         </button>
@@ -1089,6 +1099,8 @@
           ${esc(t("tab_messages"))} ${msgUnread > 0 ? `<span class="badge-count">${msgUnread}</span>` : `<span class="pill-num">${s.conversations.filter((c) => c.participantA === user.id || c.participantB === user.id).length}</span>`}
         </button>
       </div>
+
+      ${ui.selTab === "wizard" ? `<div id="ai-seller-slot" class="ai-search-slot"></div>` : ""}
 
       ${bodyHtml}
     `;
@@ -1241,8 +1253,7 @@
                     ${esc(t("upload_photos"))}
                     <input id="wiz-files" type="file" accept="image/jpeg,image/png,image/webp" multiple style="display:none" />
                   </label>
-                  <button class="btn btn-secondary" type="button" id="wiz-add-sample">${esc(t("add_sample_photo"))}</button>
-                  <span class="muted">${esc(t("images_added", { n: w.images.length }))}</span>
+                  <span class="muted">${esc(t("images_added", { n: w.images.length }))} · ${esc(t("min_photos_hint"))}</span>
                 </div>
 
                 ${
@@ -1268,7 +1279,7 @@
 
                 <div class="between" style="margin-top:6px">
                   <button class="btn btn-secondary" data-wiz-goto="2">${esc(t("back_btn"))}</button>
-                  <button class="btn btn-primary" data-wiz-goto="4">${esc(t("preview_listing"))}</button>
+                  <button class="btn btn-primary" data-wiz-goto="4" ${w.images.length < 4 ? "disabled" : ""}>${esc(t("preview_listing"))}</button>
                 </div>
               </div>`
             : ""
@@ -1897,6 +1908,8 @@
             </div>
           </div>`
         : `<div class="empty-state">${esc(t("an_no_data"))}</div>`;
+    } else if (ui.admTab === "equipment") {
+      bodyHtml = `<div id="equipment-admin-root"></div>`;
     } else if (ui.admTab === "verifications") {
       const vers = s.adminVerifications;
       bodyHtml = `
@@ -2004,6 +2017,7 @@
         <button class="subtab ${ui.admTab === "reports" ? "active" : ""}" data-adm-tab="reports">
           ${esc(t("tab_reports"))} ${openReports.length > 0 ? `<span class="badge-count">${openReports.length}</span>` : ""}
         </button>
+        <button class="subtab ${ui.admTab === "equipment" ? "active" : ""}" data-adm-tab="equipment">Equipment Safety</button>
         <button class="subtab ${ui.admTab === "verifications" ? "active" : ""}" data-adm-tab="verifications">
           ${esc(t("tab_verifications"))} ${pendingVerCount > 0 ? `<span class="badge-count">${pendingVerCount}</span>` : ""}
         </button>
@@ -2165,6 +2179,8 @@
                   </div>
                 </div>
               </div>
+
+              <div id="equipment-listing-slot" data-listing-id="${esc(l.id)}"></div>
 
               <div class="banner banner-warning" style="margin:0">
                 <div>${esc(t("suitability_notice"))}</div>
@@ -2409,6 +2425,7 @@
 
     bindEvents();
     if (window.ArogyaAI && typeof window.ArogyaAI.onRender === "function") window.ArogyaAI.onRender();
+    if (window.ArogyaEquipment && typeof window.ArogyaEquipment.onRender === "function") window.ArogyaEquipment.onRender();
 
     if (activeId) {
       const nextActive = document.getElementById(activeId);
@@ -3102,33 +3119,16 @@
           const reader = new FileReader();
           reader.onload = () => {
             w.images.push({
-              id: `img-${Date.now()}`,
+              id: `img-${Date.now()}-${w.images.length}`,
               imageUrl: reader.result,
+              file,
+              name: file.name,
               isCover: w.images.length === 0
             });
             render();
           };
           reader.readAsDataURL(file);
         });
-      });
-    }
-
-    const addSample = document.getElementById("wiz-add-sample");
-    if (addSample) {
-      addSample.addEventListener("click", () => {
-        if (w.images.length >= 5) {
-          toast("Maximum 5 images reached.", "warn");
-          return;
-        }
-        const cat = Store.findCategory(w.categoryId);
-        const url = window.AROGYAX_SEED.svgThumb(
-          (w.title || "Medical Equipment").slice(0, 24),
-          `${cat ? cat.name : "Equipment"} • Photo ${w.images.length + 1}`,
-          "#0f766e",
-          window.AROGYAX_SEED.ICONS[cat ? cat.icon : "other"] || window.AROGYAX_SEED.ICONS.other
-        );
-        w.images.push({ id: `img-${Date.now()}`, imageUrl: url, isCover: w.images.length === 0 });
-        render();
       });
     }
 
@@ -3150,7 +3150,12 @@
 
     document.querySelectorAll("[data-wiz-goto]").forEach((b) =>
       b.addEventListener("click", () => {
-        w.step = Number(b.dataset.wizGoto);
+        const target = Number(b.dataset.wizGoto);
+        if (target === 4 && w.images.length < 4) {
+          toast(t("min_photos_msg"), "warn");
+          return;
+        }
+        w.step = target;
         render();
       })
     );
@@ -3165,10 +3170,18 @@
           toast("Please confirm the equipment hygiene & non-medicine declaration.", "warn");
           return;
         }
+        if (w.images.length < 4) {
+          toast(t("min_photos_msg"), "warn");
+          return;
+        }
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Checking photos…";
         const res = await Store.saveListing(currentUser().id, w, w.editId);
         if (!res.ok) {
-          if (/^Invalid/i.test(res.error || "")) {
-            ui.modal = { type: "alert", title: "Invalid equipment", message: res.error };
+          submitBtn.disabled = false;
+          submitBtn.textContent = w.editId ? t("wiz_resubmit") : t("wiz_submit");
+          if (/^Invalid|^Minimum/i.test(res.error || "")) {
+            ui.modal = { type: "alert", title: /^Invalid/i.test(res.error || "") ? "Photo rejected" : "More photos needed", message: res.error };
             render();
           } else {
             toast(res.error, "error");

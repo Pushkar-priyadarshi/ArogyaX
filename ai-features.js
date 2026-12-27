@@ -305,22 +305,46 @@
 
   /* ---------------- Seller ---------------- */
   let lastDraft = null;
+  function sellerStudioHtml() {
+    return '<section class="ai-card ai-studio">' +
+      '<header class="ai-studio-head">' +
+        '<span class="ai-studio-icon" aria-hidden="true">✦</span>' +
+        '<div><strong>AI Listing Studio</strong>' +
+        '<p>Write a clear listing in seconds. The AI drafts the description and checks your photo. Nothing is posted until you press the post button.</p></div>' +
+        '<span class="ai-badge">AI</span>' +
+      '</header>' +
+      '<div class="ai-studio-body">' +
+        '<div class="ai-studio-step"><span class="ai-step-num">1</span><div><h3>Describe the equipment</h3>' +
+        '<p>Type what you know. Leave a field empty if you are not sure.</p></div></div>' +
+        '<div class="ai-form-grid">' +
+        '<label><span>Listing title</span><input id="ai-title" placeholder="e.g. Foldable wheelchair"></label>' +
+        '<label><span>Brand (only if known)</span><input id="ai-brand" placeholder="Never invented by AI"></label>' +
+        '<label><span>Condition</span><select id="ai-cond"><option>Good</option><option>Like New</option><option>New</option><option>Fair</option></select></label>' +
+        '<label><span>Category</span><select id="ai-cat"></select></label>' +
+        '<label class="ai-wide"><span>Notes</span><input id="ai-notes" placeholder="Accessories, age, reason for selling…"></label>' +
+        '</div>' +
+        '<div class="ai-btn-row"><button id="ai-desc" class="ai-btn primary" type="button">Draft description</button>' +
+        '<span class="ai-muted">Uses Gemini when it is ready. Otherwise a simple fact-based template.</span></div>' +
+        '<div id="ai-desc-out"></div>' +
+        '<div class="ai-studio-step"><span class="ai-step-num">2</span><div><h3>Check the photo</h3>' +
+        '<p>Upload one clear photo. The app checks sharpness, brightness, equipment type and damage.</p></div></div>' +
+        '<label class="ai-upload-box"><input id="ai-photo" type="file" accept="image/png,image/jpeg,image/webp" hidden>' +
+        '<span class="ai-upload-icon" aria-hidden="true">▣</span>' +
+        '<span class="ai-upload-text"><strong>Choose a photo</strong><em>JPG, PNG or WebP · one image</em></span></label>' +
+        '<div id="ai-img-out"></div>' +
+      '</div></section>';
+  }
+
   async function renderSeller() {
     const u = user();
-    if (!u || u.role === "ADMIN") { root.innerHTML = ""; return; }
-    root.innerHTML =
-      '<div class="ai-section-banner"><div><strong>AI Listing Studio</strong><span>Draft clean descriptions, run OpenCV photo quality checks, and apply directly to the posting wizard</span></div></div>' +
-      card("AI Listing Assistant", "Photo quality analysis (OpenCV + perceptual duplicate check) and factual description drafting. Nothing publishes without your review.",
-        '<div class="ai-form-grid">' +
-        '<label>Listing title<input id="ai-title" placeholder="e.g. Foldable wheelchair"></label>' +
-        '<label>Brand (only if known)<input id="ai-brand" placeholder="Never invented by AI"></label>' +
-        '<label>Condition<select id="ai-cond"><option>Good</option><option>Like New</option><option>New</option><option>Fair</option></select></label>' +
-        '<label>Category<select id="ai-cat"></select></label>' +
-        '<label class="ai-wide">Notes<input id="ai-notes" placeholder="Accessories, age, reason for selling…"></label>' +
-        "</div>" +
-        '<div class="ai-btn-row"><button id="ai-desc" class="ai-btn primary" type="button">Draft description</button>' +
-        '<label class="ai-btn ghost ai-file">Analyse photo<input id="ai-photo" type="file" accept="image/png,image/jpeg,image/webp" hidden></label></div>' +
-        '<div id="ai-desc-out"></div><div id="ai-img-out"></div>', "STUDIO");
+    const slot = document.getElementById("ai-seller-slot");
+    root.innerHTML = "";
+    if (!u || u.role === "ADMIN" || !slot) return;
+    const catSelNow = document.getElementById("ai-cat");
+    const needsCats = !catSelNow || !catSelNow.options.length;
+    if (slot.dataset.aiMounted === "1" && !needsCats) return;
+    slot.dataset.aiMounted = "1";
+    slot.innerHTML = sellerStudioHtml();
     const catSel = document.getElementById("ai-cat");
     catSel.innerHTML = (Store.getState().categories || []).map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>").join("");
     document.getElementById("ai-desc").addEventListener("click", draftDescription);
@@ -370,6 +394,14 @@
     const d = res.data;
     const q = d.quality || {};
     const validity = d.validity || { valid: true, checked: false, issue: "" };
+    const origin = d.origin || {};
+    const originSignals = Array.isArray(origin.signals) ? origin.signals : [];
+    const shortVisionReason = (reason) => {
+      const r = String(reason || "");
+      if (/503|UNAVAILABLE|high demand/i.test(r)) return "AI service is busy right now. Local photo checks ran.";
+      if (/not configured|GEMINI_API_KEY/i.test(r)) return "AI vision is not set up. Local photo checks ran.";
+      return r.length > 80 ? r.slice(0, 77) + "…" : r;
+    };
     const labels = (d.detection.labels || []);
     const hasDraft = Boolean(d.draft && (d.draft.title || d.draft.description || d.draft.categoryId)) && validity.valid;
     const damageText = (d.vlm && d.vlm.damage) || d.damage || "not assessed";
@@ -379,8 +411,8 @@
     out.innerHTML = '<div class="ai-result"><div class="ai-result-head"><strong>Photo Analysis</strong>' +
       (validity.checked && !validity.valid
         ? '<span class="ai-chip bad">Invalid photo</span>'
-        : '<span class="ai-chip ' + (d.vlm.available ? "ok" : "warn") + '">' + (d.vlm.available ? "Gemini vision" : "OpenCV quality · " + esc(d.vlm.reason || "")) + "</span>") + "</div>" +
-      (validity.checked
+        : '<span class="ai-chip ' + (d.vlm.available ? "ok" : "warn") + '">' + (d.vlm.available ? "Gemini vision" : "OpenCV quality · " + esc(shortVisionReason(d.vlm.reason))) + "</span>") + "</div>" +
+      (validity.checked || !validity.valid
         ? '<div class="ai-validity ' + (validity.valid ? "ok" : "bad") + '">' +
           (validity.valid
             ? "✓ Photo matches the given title, category and description."
@@ -394,14 +426,18 @@
       (d.warnings || []).map((w) => "<li>⚠ " + esc(w) + "</li>").join("") +
       "<li>Equipment detection: " + detectionText + "</li>" +
       "<li>Damage: " + esc(damageText) + "</li>" +
+      "<li>Photo source: " + (origin.isOriginal === false
+        ? '<strong>rejected</strong> — ' + esc(origin.looksAIGenerated ? "looks AI-generated" : "looks downloaded from the internet")
+        : "looks like your own original photo" + (origin.method ? " (" + esc(origin.method) + ")" : "")) + "</li>" +
+      (originSignals.length ? "<li>Why: " + originSignals.map(esc).join(" ") + "</li>" : "") +
       "</ul>" +
       (hasDraft ? '<div class="ai-btn-row"><button type="button" class="ai-btn primary" id="ai-apply-photo">Apply Photo Draft to Wizard ↑</button></div>' : "") +
       (d.draft && d.draft.description ? '<p class="ai-muted">Suggested title: ' + esc(d.draft.title || "—") + '</p><textarea readonly rows="3">' + esc(d.draft.description) + "</textarea>" : "") +
       '<p class="ai-note">' + esc(d.note || "") + "</p></div>";
-    if (validity.checked && !validity.valid) {
+    if (!validity.valid) {
       const issue = validity.issue || "The photo does not match the given title and category. Upload a photo of the equipment.";
       if (window.ArogyaPortal && typeof window.ArogyaPortal.showAlert === "function") {
-        window.ArogyaPortal.showAlert("Invalid equipment photo", issue);
+        window.ArogyaPortal.showAlert("Photo rejected", issue);
       }
     }
     const applyPhotoBtn = document.getElementById("ai-apply-photo");
@@ -677,7 +713,11 @@
   window.ArogyaAI = {
     openPreferences,
     openRecommendations: openRecs,
-    onRender: () => { if (activeRole() === "recipient") mountRecipient(); }
+    onRender: () => {
+      const role = activeRole();
+      if (role === "recipient") mountRecipient();
+      else if (role === "seller") renderSeller();
+    }
   };
   Store.subscribe(refresh);
   Store.init().then(refresh);

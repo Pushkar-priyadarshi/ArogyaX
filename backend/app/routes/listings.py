@@ -91,8 +91,55 @@ def save_image_files(files):
         target_dir = Path(cfg["UPLOAD_FOLDER"]) / "listings"
         target_dir.mkdir(parents=True, exist_ok=True)
         storage.save(target_dir / safe_name)
-        saved.append(ListingImage(id=new_id("img"), image_path=f"listings/{safe_name}", is_cover=(index == 0), position=index))
+        row = ListingImage(id=new_id("img"), image_path=f"listings/{safe_name}", is_cover=(index == 0), position=index)
+        row._origin_filename = storage.filename or ""
+        saved.append(row)
     return saved, None
+
+
+def check_listing_photos(files, payload):
+    """Validate and save listing photos, then run the photo gate.
+
+    Every listing needs 4 to 5 photos. Each photo must be an original photo
+    (not AI-generated, not downloaded) that matches the listing details.
+    Returns (images, None) on success, or (None, (response, status)) on failure.
+    """
+    from ..services.ai import listing_assistant
+
+    min_images = current_app.config.get("MIN_IMAGES_PER_LISTING", 4)
+    max_images = current_app.config["MAX_IMAGES_PER_LISTING"]
+    for storage in files:
+        if not storage or not storage.filename:
+            continue
+        _, error = validate_image_file(storage)
+        if error:
+            return None, (jsonify({"error": error}), 400)
+    named = [storage for storage in files if storage and storage.filename]
+    if len(named) < min_images:
+        return None, (
+            jsonify({"error": f"Minimum {min_images} photos are required. Add clear photos of the equipment."}),
+            400,
+        )
+    if len(named) > max_images:
+        return None, (jsonify({"error": "A maximum of five images is allowed per listing."}), 400)
+    images, image_error = save_image_files(named)
+    if image_error:
+        for image in images or []:
+            _delete_image_file(image)
+        return None, (jsonify({"error": image_error}), 400)
+    photos = [
+        {
+            "path": str(Path(current_app.config["UPLOAD_FOLDER"]) / image.image_path),
+            "filename": getattr(image, "_origin_filename", ""),
+        }
+        for image in images
+    ]
+    result = listing_assistant.verify_listing_photos(photos, payload)
+    if not result.get("ok"):
+        for image in images:
+            _delete_image_file(image)
+        return None, (jsonify({"error": result.get("error", "Photo check failed.")}), result.get("status", 400))
+    return images, None
 
 
 def _parse_optional_float(raw, name):
@@ -221,11 +268,14 @@ def create_listing():
     if not db.session.get(Category, payload["categoryId"]):
         return jsonify({"error": "Unknown equipment category."}), 400
 
-    images, image_error = save_image_files(files[: current_app.config["MAX_IMAGES_PER_LISTING"]])
-    if image_error:
-        return jsonify({"error": image_error}), 400
-    if len(files) > current_app.config["MAX_IMAGES_PER_LISTING"]:
-        return jsonify({"error": "A maximum of five images is allowed per listing."}), 400
+    images, photo_error = check_listing_photos(files, {
+        "title": payload.get("title", ""),
+        "description": payload.get("description", ""),
+        "categoryId": payload.get("categoryId", ""),
+        "condition": payload.get("condition", ""),
+    })
+    if photo_error:
+        return photo_error
 
     listing = Listing(
         id=new_id("lst"),
@@ -291,14 +341,16 @@ def update_listing(listing_id):
     if not db.session.get(Category, payload["categoryId"]):
         return jsonify({"error": "Unknown equipment category."}), 400
 
-    if len(files) > current_app.config["MAX_IMAGES_PER_LISTING"]:
-        return jsonify({"error": "A maximum of five images is allowed per listing."}), 400
-
     images = None
-    if files:
-        images, image_error = save_image_files(files[: current_app.config["MAX_IMAGES_PER_LISTING"]])
-        if image_error:
-            return jsonify({"error": image_error}), 400
+    if any(storage and storage.filename for storage in files):
+        images, photo_error = check_listing_photos(files, {
+            "title": payload.get("title", ""),
+            "description": payload.get("description", ""),
+            "categoryId": payload.get("categoryId", ""),
+            "condition": payload.get("condition", ""),
+        })
+        if photo_error:
+            return photo_error
 
     was_active = listing.status == "ACTIVE"
     for field, value in to_model_fields(payload).items():
@@ -362,6 +414,12 @@ def update_status(listing_id):
                 "listings between ACTIVE, COMPLETED, and UNAVAILABLE."
             }
         ), 409
+    # A quarantined or retired equipment unit cannot be reactivated by a donor-side edit.
+    from ..services.equipment.scoring import equipment_for_listing
+
+    profile = equipment_for_listing(listing.id)
+    if profile and profile.status in ("QUARANTINED", "RETIRED") and next_status == "ACTIVE":
+        return jsonify({"error": f"Equipment is {profile.status.lower()}. Only an administrator can release or reactivate it."}), 409
     was_active = listing.status == "ACTIVE"
     listing.status = next_status
     db.session.commit()

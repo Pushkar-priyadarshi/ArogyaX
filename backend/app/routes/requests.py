@@ -49,6 +49,12 @@ def create_request():
     if listing.seller_id == user.id:
         return jsonify({"error": "You cannot submit a request on your own listing."}), 409
 
+    from ..services.equipment.scoring import equipment_exchange_error, equipment_for_listing
+
+    block_error = equipment_exchange_error(equipment_for_listing(listing.id))
+    if block_error:
+        return jsonify({"error": block_error}), 409
+
     active = db.session.execute(
         select(EquipmentRequest.id)
         .where(EquipmentRequest.listing_id == listing.id)

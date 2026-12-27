@@ -104,3 +104,22 @@ def png_bytes():
 
 def png_upload(name="device.png"):
     return {"images": (io.BytesIO(png_bytes()), name, "image/png")}
+
+
+def listing_photos(count=4):
+    return [(io.BytesIO(png_bytes()), f"photo{i}.png", "image/png") for i in range(count)]
+
+
+@pytest.fixture(autouse=True)
+def _auto_approve_photos(request, monkeypatch):
+    """Skip the live Gemini photo gate in tests unless a test asks for the real gate."""
+    if request.node.get_closest_marker("real_photo_gate"):
+        return
+    import app.routes  # noqa: F401
+    from app.services.ai import listing_assistant
+
+    monkeypatch.setattr(
+        listing_assistant,
+        "verify_listing_photos",
+        lambda photos, context=None: {"ok": True},
+    )

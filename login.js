@@ -51,6 +51,10 @@
       window.location.href = `admin.html?uid=${encodeURIComponent(user.id)}&lang=${lang}`;
       return;
     }
+    if (user.role === "TECHNICIAN") {
+      window.location.href = `technician.html?uid=${encodeURIComponent(user.id)}&lang=${lang}`;
+      return;
+    }
     const dest = portalOverride || state.targetPortal || "recipient";
     const file = dest === "seller" ? "seller.html" : "recipient.html";
     window.location.href = `${file}?uid=${encodeURIComponent(user.id)}&lang=${lang}`;

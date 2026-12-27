@@ -17,6 +17,9 @@ from app.extensions import db  # noqa: E402
 from app.models import (  # noqa: E402
     Category,
     Conversation,
+    EquipmentProfile,
+    EquipmentQrCode,
+    EquipmentTechnician,
     EquipmentRequest,
     Listing,
     Message,
@@ -49,6 +52,9 @@ USERS = [
     dict(id="u-adm-1", user_id="ADM-ARX-0001", full_name="ArogyaX Moderation Desk", email="admin@arogyax.in",
          password="admin123", phone="9826000001", account_type="INDIVIDUAL", role="ADMIN",
          city="Bhopal", state="Madhya Pradesh", is_verified=True),
+    dict(id="u-tech-1", user_id="TECH-BPL-4001", full_name="Rohit Verma (Biomedical Technician)", email="tech@arogyax.in",
+         password="arogyax123", phone="9826044001", account_type="INDIVIDUAL", role="TECHNICIAN",
+         city="Bhopal", state="Madhya Pradesh", is_verified=True),
 ]
 
 LISTINGS = [
@@ -79,10 +85,81 @@ LISTINGS = [
 ]
 
 
+def seed_reliability():
+    """Idempotent demo data for the reliability system (technician + equipment profiles)."""
+    from datetime import date as _date
+
+    added = False
+    if not db.session.get(User, "u-tech-1"):
+        db.session.add(
+            User(
+                id="u-tech-1", user_id="TECH-BPL-4001", full_name="Rohit Verma (Biomedical Technician)",
+                email="tech@arogyax.in", password_hash=hash_password("arogyax123"), phone="9826044001",
+                account_type="INDIVIDUAL", role="TECHNICIAN", city="Bhopal", state="Madhya Pradesh", is_verified=True,
+            )
+        )
+        db.session.flush()
+        added = True
+    if not db.session.get(EquipmentTechnician, "tech-seed-1") and db.session.get(User, "u-tech-1"):
+        db.session.add(
+            EquipmentTechnician(
+                id="tech-seed-1", user_id="u-tech-1", qualification="Diploma in Biomedical Engineering",
+                certification_body="State Medical Equipment Testing Board (demo record)",
+                license_number="BME-DEMO-0001", years_experience=6,
+                specializations="Wheelchairs, Hospital Beds, Nebulizers, Oxygen Concentrators",
+                service_area="Bhopal, Indore, Mumbai, Bengaluru",
+                bio="Demo technician account. Replace with real verified credentials before production use.",
+                status="VERIFIED", reviewed_by="u-adm-1",
+            )
+        )
+        added = True
+    seed_equipment = [
+        ("lst-1", "cat-4", "Five-Function ICU Homecare Bed", "Nirmaan Healthtech", "NH-5F-2022", "", "2024-06-15", "Side rails, air mattress, crank handles"),
+        ("lst-2", "cat-1", "Motorized Foldable Electric Wheelchair", "Bengaluru Mobility", "BM-EW-20", "SN-EW-1001", "2025-01-10", "Seatbelt, footrests, charger"),
+        ("lst-3", "cat-6", "Portable 5L Pulse-Dose Oxygen Concentrator", "Respire India", "RI-P5", "SN-O2-2040", "2025-08-01", "Nasal cannula, tubing, filter"),
+        ("lst-4", "cat-3", "Ergonomic Forearm Elbow Crutches", "Unbranded", "", "", "2026-01-20", "Pair of crutches"),
+        ("lst-5", "cat-2", "Adjustable Aluminium Reciprocal Walker", "Vissco Rehab", "VR-RW-1", "", "2025-11-05", "Grip pads"),
+    ]
+    for idx, (listing_id, cat_id, name, maker, model, serial, purchased, accessories) in enumerate(seed_equipment, 1):
+        if db.session.get(Listing, listing_id) is None:
+            continue
+        existing = db.session.execute(
+            db.select(EquipmentProfile).where(EquipmentProfile.listing_id == listing_id)
+        ).scalar_one_or_none()
+        if existing:
+            continue
+        profile = EquipmentProfile(
+            id=f"eq-seed-{idx}",
+            equipment_uid=f"AXEQ-DEMO-{idx:04d}",
+            listing_id=listing_id,
+            owner_id="u-sel-1" if idx in (1, 2, 5) else "u-sel-2",
+            category_id=cat_id,
+            name=name,
+            manufacturer=maker,
+            model_number=model,
+            serial_number=serial,
+            purchase_date=_date.fromisoformat(purchased),
+            usage_history="Demo seeded equipment. Inspection not yet completed.",
+            accessories=accessories,
+            status="UNVERIFIED",
+            verification_level="UNVERIFIED",
+        )
+        db.session.add(profile)
+        db.session.flush()
+        db.session.add(EquipmentQrCode(id=f"qr-seed-{idx}", equipment_id=profile.id, token=f"qr_demo_seed_{idx}"))
+        added = True
+    if added:
+        db.session.commit()
+    return added
+
+
 def seed(app):
     with app.app_context():
         if db.session.get(User, "u-rec-1"):
-            print("Seed data already present; skipping. Use --reset to rebuild.")
+            if seed_reliability():
+                print("Demo reliability data added (technician + equipment profiles).")
+            else:
+                print("Seed data already present; skipping. Use --reset to rebuild.")
             return
 
         for cid, name, slug, description, icon in CATEGORIES:
@@ -109,6 +186,8 @@ def seed(app):
                 )
             )
         db.session.flush()
+
+        seed_reliability()
 
         db.session.add(
             EquipmentRequest(

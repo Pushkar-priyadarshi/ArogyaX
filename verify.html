@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArogyaX &ndash; Equipment Verification</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <meta name="description" content="Public verification page for ArogyaX medical equipment identity, inspection status and reliability summary." />
+  <meta name="theme-color" content="#0a1838" />
+  <meta name="robots" content="noindex" />
+  <link rel="stylesheet" href="styles.css?v=11" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner container">
+      <a class="brand" href="index.html"><img src="logo.svg" alt="" width="30" height="30" /><span>ArogyaX <small>Equipment Verification</small></span></a>
+      <div class="topbar-actions">
+        <div class="lang-toggle" role="group" aria-label="Language switcher">
+          <button type="button" data-v-lang="en">EN</button>
+          <button type="button" data-v-lang="hi">हिं</button>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main class="container" id="verify-root" style="padding-top:18px;padding-bottom:40px">
+    <div class="card card-pad">Loading…</div>
+  </main>
+  <footer class="footer">
+    <span><strong>ArogyaX</strong> &mdash; evidence-based equipment verification</span>
+    <span>No personal data or private documents are shown on this page.</span>
+  </footer>
+  <script src="api.js"></script>
+  <script>
+  (function () {
+    var API = window.ArogyaAPI;
+    var params = new URLSearchParams(window.location.search || "");
+    var token = params.get("t") || "";
+    var lang = (function () { try { var s = localStorage.getItem("arogyax_lang_v1"); return s === "hi" ? "hi" : "en"; } catch (e) { return "en"; } })();
+    try { if (params.get("lang") === "hi" || params.get("lang") === "en") lang = params.get("lang"); } catch (e) {}
+    var T = {
+      en: { heading: "Equipment Verification", status: "Safety status", score: "Reliability score", verified: "Verification level", last: "Latest verified inspection", next: "Next inspection due", ops: "Operational tests", complete: "Complete", incomplete: "Not complete", maint: "Maintenance records", age: "Equipment age", years: "years", unknown: "Not known", warning: "Safety warnings", history: "Inspection history", alerts: "Safety alerts", notfound: "This equipment record was not found. Check the QR code or ask the owner.", unavailable: "This equipment is not available for new requests right now.", verifiedNote: "Technician verified and administrator reviewed", unverifiedNote: "Not yet verified by a technician. Do not treat as certified.", disclaimer: "This page shows an evidence-based platform summary. It is not a medical certificate or clinical advice. AI photo checks are AI-assisted and need human review.", available: "Available", notAvailable: "Unavailable", source: "Source", status_UNVERIFIED: "Unverified", status_INSPECTION_PENDING: "Inspection pending", status_VERIFIED: "Verified", status_INSPECTION_DUE: "Inspection due", status_QUARANTINED: "Quarantined", status_REINSPECTION_REQUIRED: "Reinspection required", status_RETIRED: "Retired", level_UNVERIFIED: "Unverified", level_DONOR_DECLARED: "Donor-declared", level_PENDING_ADMIN_REVIEW: "Awaiting administrator review", level_TECHNICIAN_SUBMITTED: "Awaiting administrator review", level_ADMIN_REVIEWED: "Technician verified + administrator reviewed", none: "None" },
+      hi: { heading: "उपकरण सत्यापन", status: "सुरक्षा स्थिति", score: "विश्वसनीयता स्कोर", verified: "सत्यापन स्तर", last: "नवीनतम सत्यापित जाँच", next: "अगली जाँच देय", ops: "परिचालन परीक्षण", complete: "पूर्ण", incomplete: "अपूर्ण", maint: "रखरखाव रिकॉर्ड", age: "उपकरण की आयु", years: "वर्ष", unknown: "ज्ञात नहीं", warning: "सुरक्षा चेतावनियाँ", history: "जाँच इतिहास", alerts: "सुरक्षा अलर्ट", notfound: "यह उपकरण रिकॉर्ड नहीं मिला। QR कोड जाँचें या मालिक से पूछें।", unavailable: "यह उपकरण अभी नए अनुरोधों के लिए उपलब्ध नहीं है।", verifiedNote: "तकनीशियन सत्यापित और प्रशासक समीक्षित", unverifiedNote: "अभी तकनीशियन द्वारा सत्यापित नहीं। प्रमाणित न मानें।", disclaimer: "यह पृष्ठ प्रमाण-आधारित प्लेटफ़ॉर्म सारांश है। यह चिकित्सा प्रमाणपत्र या नैदानिक सलाह नहीं है। AI दृश्य जाँचें AI-सहायित हैं और मानव समीक्षा चाहिए।", available: "उपलब्ध", notAvailable: "अनुपलब्ध", source: "स्रोत", status_UNVERIFIED: "असत्यापित", status_INSPECTION_PENDING: "जाँच लंबित", status_VERIFIED: "सत्यापित", status_INSPECTION_DUE: "जाँच देय", status_QUARANTINED: "क्वारंटीन", status_REINSPECTION_REQUIRED: "पुनः जाँच आवश्यक", status_RETIRED: "रिटायर", level_UNVERIFIED: "असत्यापित", level_DONOR_DECLARED: "दाता-घोषित", level_PENDING_ADMIN_REVIEW: "प्रशासक समीक्षा बाकी", level_TECHNICIAN_SUBMITTED: "प्रशासक समीक्षा बाकी", level_ADMIN_REVIEWED: "तकनीशियन सत्यापित + प्रशासक समीक्षित", none: "कोई नहीं" }
+    };
+    function tr(k) { return (T[lang] && T[lang][k] !== undefined) ? T[lang][k] : (T.en[k] !== undefined ? T.en[k] : k); }
+    function esc(v) { return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]; }); }
+    function fmt(iso) { if (!iso) return "—"; var d = new Date(iso); return isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString(); }
+    function badge(s) {
+      var cls = s === "VERIFIED" ? "badge-green" : (s === "QUARANTINED" || s === "RETIRED") ? "badge-red" : (s === "UNVERIFIED") ? "badge-slate" : "badge-amber";
+      return '<span class="badge ' + cls + '">' + esc(tr("status_" + s) !== "status_" + s ? tr("status_" + s) : s) + "</span>";
+    }
+    var root = document.getElementById("verify-root");
+    function render(data) {
+      var e = data.equipment;
+      var alerts = data.alerts || [];
+      var history = data.inspectionHistory || [];
+      var maint = data.maintenanceSummary || [];
+      root.innerHTML =
+        '<div class="card card-pad eq-public">' +
+        '<div class="between" style="flex-wrap:wrap;gap:8px"><div><h1 style="margin:0;font-size:1.4rem">' + esc(e.name) + '</h1>' +
+        '<div class="muted">' + esc(e.manufacturer || "") + (e.modelNumber ? " · " + esc(e.modelNumber) : "") + ' · ' + esc(e.categoryName || "") + '</div></div>' +
+        '<div>' + badge(e.safetyStatus) + ' <span class="badge badge-slate">' + esc(tr("level_" + e.verificationLevel) !== "level_" + e.verificationLevel ? tr("level_" + e.verificationLevel) : e.verificationLevel) + '</span></div></div>' +
+        '<div class="eq-grid" style="margin-top:12px"><div>' +
+        '<div class="eq-label">' + esc(tr("score")) + '</div><div class="eq-score">' + (e.reliabilityScore != null ? esc(e.reliabilityScore) + "/100" : "—") + '</div>' +
+        '<div class="muted" style="font-size:0.82rem">' + esc(e.scoreIsVerified ? tr("verifiedNote") : tr("unverifiedNote")) + '</div>' +
+        '<div class="muted" style="font-size:0.84rem;margin-top:8px">' +
+        esc(tr("last")) + ": " + fmt(e.lastVerifiedInspectionAt) + "<br/>" +
+        esc(tr("next")) + ": " + fmt(e.nextInspectionDueAt) + "<br/>" +
+        esc(tr("ops")) + ": " + esc(e.operationalTestsComplete ? tr("complete") : tr("incomplete")) + "<br/>" +
+        esc(tr("maint")) + ": " + esc((e.maintenanceSummary && e.maintenanceSummary.records) || 0) + "<br/>" +
+        esc(tr("age")) + ": " + (e.equipmentAgeYears != null ? esc(e.equipmentAgeYears) + " " + esc(tr("years")) : esc(tr("unknown"))) + "<br/>" +
+        esc(tr("available")) + ": " + esc(e.available ? tr("available") : tr("notAvailable")) +
+        '</div></div><div style="text-align:center"><img class="eq-qr" src="' + esc(API.base + e.qrImageUrl) + '" alt="QR code" /></div></div>' +
+        (!e.available ? '<div class="banner banner-warning" style="margin-top:10px">' + esc(tr("unavailable")) + '</div>' : "") +
+        ((e.warnings || []).length ? '<div style="margin-top:10px"><strong>' + esc(tr("warning")) + '</strong><ul class="eq-list">' + e.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + '</ul></div>' : "") +
+        (alerts.length ? '<div style="margin-top:10px"><strong>' + esc(tr("alerts")) + '</strong>' + alerts.map(function (a) {
+          return '<div class="banner banner-warning" style="margin-top:6px"><strong>' + esc(a.title) + '</strong> (' + esc(a.severity) + ')<br/>' + esc(a.description) +
+            (a.sourceName || a.sourceUrl ? '<div class="muted">' + esc(tr("source")) + ": " + esc(a.sourceName || "") + ' <a target="_blank" rel="noopener" href="' + esc(a.sourceUrl || "#") + '">' + esc(a.sourceUrl || "") + '</a></div>' : "") + '</div>';
+        }).join("") + '</div>' : "") +
+        '<div style="margin-top:12px"><strong>' + esc(tr("history")) + '</strong>' + (history.length ? '<ul class="eq-list">' + history.map(function (h) { return "<li>" + fmt(h.date) + " — " + esc(h.status) + " (round " + esc(h.round) + ")</li>"; }).join("") + "</ul>" : '<div class="muted">' + esc(tr("none")) + "</div>") + "</div>" +
+        (maint.length ? '<div style="margin-top:10px"><strong>' + esc(tr("maint")) + '</strong><ul class="eq-list">' + maint.map(function (m) { return "<li>" + esc(m.serviceDate || "") + " — " + esc(m.eventType) + (m.componentsReplaced ? ": " + esc(m.componentsReplaced) : "") + "</li>"; }).join("") + "</ul></div>" : "") +
+        '<p class="muted" style="font-size:0.78rem;margin-top:12px">' + esc(tr("disclaimer")) + '</p>' +
+        '</div>';
+    }
+    document.querySelectorAll("[data-v-lang]").forEach(function (b) {
+      b.addEventListener("click", function () { lang = b.dataset.vLang; try { localStorage.setItem("arogyax_lang_v1", lang); } catch (e) {} load(); });
+    });
+    function load() {
+      if (!token) { root.innerHTML = '<div class="card card-pad">' + esc(tr("notfound")) + '</div>'; return; }
+      API.get("/api/equipment/public/" + encodeURIComponent(token)).then(function (res) {
+        if (!res.ok || !res.data || !res.data.equipment) {
+          root.innerHTML = '<div class="card card-pad">' + esc(tr("notfound")) + '</div>';
+          return;
+        }
+        render(res.data);
+      });
+    }
+    load();
+  })();
+  </script>
+</body>
+</html>

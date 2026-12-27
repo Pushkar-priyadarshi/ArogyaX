@@ -123,6 +123,8 @@ def analyze_image(file_storage, seller_id, context=None):
             "categoryName": ctx_category_name,
         })
 
+    origin = _check_photo_origin(saved["path"], getattr(file_storage, "filename", "") or "", vlm)
+
     suggested_category = vlm.get("suggestedCategoryId") or (
         detection["labels"][0]["label"] if detection["available"] and detection["labels"] else ""
     )
@@ -151,8 +153,13 @@ def analyze_image(file_storage, seller_id, context=None):
         if labels and not matched:
             validity["valid"] = False
             validity["issue"] = f"The photo shows {', '.join(labels)}, which does not match the given title/category."
+    if not origin["isOriginal"]:
+        validity["valid"] = False
+        validity["issue"] = origin["issue"]
     if not validity["valid"]:
         warnings.insert(0, "Invalid photo: " + validity["issue"])
+    if origin["signals"] and origin["isOriginal"]:
+        warnings.append("Photo source check: " + " ".join(origin["signals"]))
 
     draft = {
         "title": vlm.get("suggestedTitle", ""),
@@ -162,6 +169,7 @@ def analyze_image(file_storage, seller_id, context=None):
         "warnings": warnings,
         "detection": detection,
         "vlm": {"available": vlm["available"], "reason": vlm.get("reason", "")},
+        "origin": origin,
         "validity": validity,
     }
     top_confidence = max((label["confidence"] for label in detection["labels"]), default=0.0)
@@ -188,10 +196,207 @@ def analyze_image(file_storage, seller_id, context=None):
         "detection": detection,
         "vlm": vlm,
         "damage": damage,
+        "origin": origin,
         "validity": validity,
         "draft": draft,
         "note": "Draft only - nothing is published until the seller submits the listing form.",
     }
+
+
+_AI_TOOL_HINTS = (
+    "dall-e", "dalle", "midjourney", "stable diffusion", "stable-diffusion", "stablediffusion",
+    "sdxl", "comfyui", "automatic1111", "invokeai", "firefly", "leonardo", "nightcafe",
+    "playground ai", "imagen", "grok", "meta ai", "canva ai", "bing image creator",
+)
+_WEB_SOURCE_HINTS = (
+    "download", "pexels", "unsplash", "pixabay", "shutterstock", "istock", "getty",
+    "freepik", "alamy", "dreamstime", "123rf", "adobe stock", "indiamart", "amazon",
+    "flipkart", "olx", "stockphoto", "stock-photo", "stock_photo",
+)
+
+
+def _check_photo_origin(image_path, original_filename="", vlm=None):
+    """Check if a photo is AI-generated or downloaded from the internet.
+
+    Uses file metadata (EXIF software tag, XMP, PNG text chunks), the uploaded file name and,
+    when Gemini vision is available, the visual check. Missing camera data alone is not proof,
+    because chat apps remove EXIF from real phone photos.
+    """
+    vlm = vlm or {}
+    signals = []
+    ai_hit = False
+    web_hit = False
+
+    name = (original_filename or "").lower()
+    if any(h in name for h in _AI_TOOL_HINTS):
+        ai_hit = True
+        signals.append("The file name points to an AI image tool.")
+    if any(h in name for h in _WEB_SOURCE_HINTS):
+        web_hit = True
+        signals.append("The file name looks like a saved web or stock image.")
+
+    software = ""
+    try:
+        from PIL import Image
+
+        with Image.open(image_path) as img:
+            exif = img.getexif()
+            software = str(exif.get(305) or "").strip()
+            info = img.info or {}
+            png_ai_chunks = ("parameters", "workflow", "prompt", "dreambooth")
+            for key in png_ai_chunks:
+                if str(info.get(key) or "").strip():
+                    ai_hit = True
+                    signals.append("The image file carries AI generator data.")
+                    break
+            xmp = ""
+            for key in info.keys():
+                if "xmp" in str(key).lower():
+                    xmp = str(info.get(key) or "")
+                    break
+            blob = (software + " " + xmp).lower()
+            if software and any(h in software.lower() for h in _AI_TOOL_HINTS):
+                ai_hit = True
+                signals.append(f"The image metadata names an AI tool ({software[:60]}).")
+            if any(h in blob for h in ("trainedalgorithmicmedia", "dall-e", "dalle", "midjourney", "stable diffusion", "firefly", "imagen")):
+                ai_hit = True
+                signals.append("The image metadata has an AI-generation certificate.")
+            if any(h in blob for h in ("shutterstock", "getty images", "istock", "stock photo", "stockphoto")):
+                web_hit = True
+                signals.append("The image metadata names a stock photo site.")
+    except Exception:
+        pass
+
+    if vlm.get("available"):
+        reason_text = (vlm.get("originReason") or "").strip()
+        if vlm.get("looksAIGenerated") is True:
+            ai_hit = True
+            signals.append("Visual check: the photo looks AI-generated." + (" " + reason_text if reason_text else ""))
+        if vlm.get("looksWebDownloaded") is True:
+            web_hit = True
+            signals.append("Visual check: the photo looks like a stock or web image." + (" " + reason_text if reason_text else ""))
+
+    issue = ""
+    if ai_hit:
+        issue = "This photo looks AI-generated. Upload a real photo of the actual equipment."
+    if web_hit and not ai_hit:
+        issue = "This photo looks downloaded from the internet. Upload your own photo of the actual equipment."
+    elif web_hit and ai_hit:
+        issue = "This photo looks AI-generated or downloaded from the internet. Upload your own photo of the actual equipment."
+
+    return {
+        "checked": True,
+        "method": "metadata + visual" if vlm.get("available") else "metadata only",
+        "isOriginal": not (ai_hit or web_hit),
+        "looksAIGenerated": ai_hit,
+        "looksWebDownloaded": web_hit,
+        "signals": list(dict.fromkeys(signals)),
+        "issue": issue,
+    }
+
+
+def verify_listing_photos(photos, context=None):
+    """Server-side gate before a listing is saved.
+
+    photos: list of {"path": saved file path, "filename": original upload name}.
+    Every photo must be an original photo (not AI, not downloaded) and must show medical
+    equipment that matches the listing title, category and description. Fail-closed: when
+    the visual check cannot run, the listing is not accepted.
+    Returns {"ok": True} or {"ok": False, "error": str, "status": int}.
+    """
+    context = context or {}
+    for idx, photo in enumerate(photos, 1):
+        origin = _check_photo_origin(photo.get("path"), photo.get("filename", ""), {})
+        if not origin["isOriginal"]:
+            return {"ok": False, "status": 400, "error": f"Invalid image {idx}: {origin['issue']}"}
+
+    client, client_error = gemini_client()
+    if client is None:
+        return {
+            "ok": False,
+            "status": 503,
+            "error": f"Photo check is unavailable right now, so the listing was not accepted. ({client_error})",
+        }
+    vision = _gemini_listing_photos(client, photos, context)
+    if not vision.get("available"):
+        return {
+            "ok": False,
+            "status": 503,
+            "error": f"Photo check is unavailable right now, so the listing was not accepted. ({vision.get('reason', '')})",
+        }
+    verdicts = vision.get("photos") or []
+    if len(verdicts) < len(photos):
+        return {
+            "ok": False,
+            "status": 503,
+            "error": "Photo check did not finish for every photo. Please try again.",
+        }
+    for idx, verdict in enumerate(verdicts[: len(photos)], 1):
+        reason = (verdict.get("reason") or "").strip()
+        detail = f" {reason}" if reason else ""
+        if verdict.get("looksAIGenerated") is True:
+            return {"ok": False, "status": 400,
+                    "error": f"Invalid image {idx}: photo {idx} looks AI-generated. Upload your own real photo of the equipment.{detail}"}
+        if verdict.get("looksWebDownloaded") is True:
+            return {"ok": False, "status": 400,
+                    "error": f"Invalid image {idx}: photo {idx} looks downloaded from the internet. Upload your own photo of the equipment.{detail}"}
+        if verdict.get("isMedicalEquipment") is False:
+            return {"ok": False, "status": 400,
+                    "error": f"Invalid image {idx}: photo {idx} does not show medical equipment, so it does not match the listing.{detail}"}
+        if verdict.get("isRelated") is False:
+            return {"ok": False, "status": 400,
+                    "error": f"Invalid image {idx}: photo {idx} does not match the listing title, category or description.{detail}"}
+    return {"ok": True}
+
+
+def _gemini_listing_photos(client, photos, context=None):
+    """One Gemini vision call that checks all listing photos together."""
+    from google.genai import types
+
+    context = context or {}
+    try:
+        categories = db.session.execute(db.select(Category)).scalars().all()
+        cat = next((c for c in categories if c.id == context.get("categoryId")), None)
+        prompt = (
+            "You check photos for a second-hand medical equipment listing on an Indian platform.\n"
+            f"Listing title: '{context.get('title') or 'not given'}'.\n"
+            f"Listing category: '{cat.name if cat else (context.get('categoryId') or 'not given')}'.\n"
+            f"Listing condition: '{context.get('condition') or 'not given'}'.\n"
+            f"Listing description: '{context.get('description') or 'not given'}'.\n"
+            f"There are {len(photos)} photos. For EACH photo, in order, decide:\n"
+            "- isMedicalEquipment: true only when the photo shows durable medical equipment (for example a wheelchair, "
+            "hospital bed, oxygen concentrator, walker, nebuliser, crutch, BP monitor). A notebook, paper, handwritten note, "
+            "person, food, room, vehicle or other non-medical object is false.\n"
+            "- isRelated: true only when the item in the photo matches the listing title, category and description.\n"
+            "- looksAIGenerated: true when the photo has clear signs of AI generation: plastic or over-smooth textures, "
+            "impossible or warped details, gibberish text, wrong part shapes, or a perfect studio look that does not match a real used item.\n"
+            "- looksWebDownloaded: true when the photo clearly looks like a stock or catalogue image from the internet: "
+            "a watermark, a brand banner or text overlay, a shop-catalogue style, or the same item on a pure white e-commerce background.\n"
+            "- reason: a short reason when any answer is a problem, else empty.\n"
+            "Do not guess. When unsure about AI or web origin, set both to false.\n"
+            "Respond ONLY with JSON: {\"photos\": [{\"index\": 1, \"isMedicalEquipment\": true/false, "
+            "\"isRelated\": true/false, \"looksAIGenerated\": true/false, \"looksWebDownloaded\": true/false, "
+            "\"reason\": \"<short reason or empty>\"}]} with one entry per photo."
+        )
+        parts = []
+        for photo in photos:
+            raw_bytes = Path(photo["path"]).read_bytes()
+            ext = Path(photo["path"]).suffix.lower()
+            mime_type = {".png": "image/png", ".webp": "image/webp"}.get(ext, "image/jpeg")
+            parts.append(types.Part.from_bytes(data=raw_bytes, mime_type=mime_type))
+        parts.append(types.Part.from_text(text=prompt))
+        response = client.models.generate_content(
+            model=GEMINI_IMAGE_MODEL,
+            contents=[types.Content(role="user", parts=parts)],
+            config=types.GenerateContentConfig(response_mime_type="application/json"),
+        )
+        parsed = json.loads(response.text or "{}")
+        verdicts = parsed.get("photos")
+        if not isinstance(verdicts, list):
+            return {"available": False, "reason": "Gemini returned an unexpected response."}
+        return {"available": True, "photos": verdicts, "reason": ""}
+    except Exception as exc:
+        return {"available": False, "photos": [], "reason": f"Gemini vision call failed: {str(exc)[:200]}"}
 
 
 def _check_duplicate_phash(image_path):
@@ -248,8 +453,16 @@ def _gemini_vision(client, image_path, context=None):
             "Check if the photo shows durable medical equipment and if it matches the seller's title/category. "
             "If the photo is unrelated (for example a document, handwriting, food, a person, or a different item) "
             "or is not medical equipment, set isMedicalEquipment or isRelated to false and give a short mismatchReason.\n"
+            "Also judge where the photo came from. Set looksAIGenerated to true when the image has clear signs "
+            "of AI generation: plastic or over-smooth textures, impossible or warped details, gibberish text, "
+            "incorrect part shapes, or a perfect studio look that does not match a real used item. "
+            "Set looksWebDownloaded to true when the image clearly looks like a stock or catalogue photo "
+            "taken from the internet: a watermark, a brand banner or text overlay, a shop-catalogue style, "
+            "or the same item shown against a pure white e-commerce background. Do not guess: when unsure, set both to false.\n"
             "Respond ONLY with JSON: {\"isMedicalEquipment\": true/false, \"isRelated\": true/false, "
             "\"mismatchReason\": \"<short reason when not related, else empty>\", "
+            "\"looksAIGenerated\": true/false, \"looksWebDownloaded\": true/false, "
+            "\"originReason\": \"<short reason when AI or web image, else empty>\", "
             "\"suggestedCategoryId\": \"<id or empty>\", \"suggestedTitle\": \"<=60 chars>, "
             "\"suggestedDescription\": \"<2-4 sentences, factual>\", \"damage\": \"<describe ONLY clearly visible damage "
             "like rust, tears, dents, missing parts; if uncertain write 'Possible visible damage detected: <what>'; "

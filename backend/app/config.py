@@ -93,8 +93,12 @@ class Config:
     AROGYAX_ENABLE_SCHEDULER = os.environ.get("AROGYAX_ENABLE_SCHEDULER", "false").lower() == "true"
     MAX_CONTENT_LENGTH = 26 * 1024 * 1024  # 5 images x 5 MB + form overhead
     MAX_IMAGES_PER_LISTING = 5
+    MIN_IMAGES_PER_LISTING = 4
     MAX_IMAGE_BYTES = 5 * 1024 * 1024
     ALLOWED_IMAGE_MIMES = {"image/jpeg", "image/png", "image/webp"}
+    MAX_EQUIPMENT_FILE_BYTES = int(os.environ.get("MAX_EQUIPMENT_FILE_BYTES") or 15 * 1024 * 1024)
+    # Demo technician password is only used by seed.py; never trust client scores or roles.
+    EQUIPMENT_DEFAULT_VALIDITY_DAYS = int(os.environ.get("EQUIPMENT_DEFAULT_VALIDITY_DAYS") or 180)
 
     CORS_ORIGINS = [
         o.strip()

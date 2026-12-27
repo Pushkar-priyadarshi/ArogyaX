@@ -95,6 +95,16 @@ class Listing(db.Model):
         }
         if include_seller and self.seller:
             data["seller"] = self.seller.public_profile()
+        # Public equipment reliability summary (never private documents or personal data).
+        try:
+            from .reliability import EquipmentProfile
+
+            profile = db.session.execute(
+                db.select(EquipmentProfile).where(EquipmentProfile.listing_id == self.id)
+            ).scalar_one_or_none()
+            data["equipment"] = profile.public_summary() if profile else None
+        except Exception:  # noqa: BLE001 - listing must still render if reliability lookup fails
+            data["equipment"] = None
         return data
 
 

@@ -28,7 +28,7 @@ class User(db.Model):
         nullable=False,
         default="INDIVIDUAL",
     )
-    role = db.Column(db.Enum("USER", "ADMIN", name="user_role"), nullable=False, default="USER")
+    role = db.Column(db.Enum("USER", "ADMIN", "TECHNICIAN", name="user_role"), nullable=False, default="USER")
     organisation_name = db.Column(db.String(160), nullable=False, default="")
     address = db.Column(db.String(255), nullable=False, default="")
     city = db.Column(db.String(80), nullable=False, default="", index=True)

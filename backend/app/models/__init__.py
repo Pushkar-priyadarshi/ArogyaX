@@ -15,6 +15,24 @@ from .community import Handover, Review, SavedSearch, VerificationRequest  # noq
 from .comms import Conversation, Message, Notification  # noqa: F401
 from .exchange import EquipmentRequest, Wishlist  # noqa: F401
 from .governance import AuditLog, SafetyReport  # noqa: F401
+from .reliability import (  # noqa: F401
+    EquipmentAiScan,
+    EquipmentAttachment,
+    EquipmentCertificate,
+    EquipmentInspection,
+    EquipmentInspectionTemplate,
+    EquipmentInstrument,
+    EquipmentInstrumentCalibration,
+    EquipmentMaintenance,
+    EquipmentProfile,
+    EquipmentQrCode,
+    EquipmentQuarantineEvent,
+    EquipmentReliabilityScore,
+    EquipmentSafetyAlert,
+    EquipmentTechnician,
+    EquipmentTechnicianDocument,
+    EquipmentTestResult,
+)
 from .user import EmailOtpChallenge, User, utcnow  # noqa: F401
 
 __all__ = [
@@ -42,5 +60,21 @@ __all__ = [
     "Review",
     "VerificationRequest",
     "SavedSearch",
+    "EquipmentProfile",
+    "EquipmentInspectionTemplate",
+    "EquipmentInspection",
+    "EquipmentTestResult",
+    "EquipmentTechnician",
+    "EquipmentTechnicianDocument",
+    "EquipmentAttachment",
+    "EquipmentMaintenance",
+    "EquipmentCertificate",
+    "EquipmentQrCode",
+    "EquipmentSafetyAlert",
+    "EquipmentReliabilityScore",
+    "EquipmentQuarantineEvent",
+    "EquipmentInstrument",
+    "EquipmentInstrumentCalibration",
+    "EquipmentAiScan",
     "utcnow",
 ]
