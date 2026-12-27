@@ -53,7 +53,14 @@ def analyse_image():
     file_storage = request.files.get("image")
     if not file_storage or not file_storage.filename:
         return jsonify({"error": "Attach an image file named 'image'."}), 400
-    result = listing_assistant.analyze_image(file_storage, user.id)
+    context = {
+        "title": request.form.get("title", ""),
+        "brand": request.form.get("brand", ""),
+        "condition": request.form.get("condition", ""),
+        "categoryId": request.form.get("categoryId", ""),
+        "notes": request.form.get("notes", ""),
+    }
+    result = listing_assistant.analyze_image(file_storage, user.id, context)
     if not result.get("ok"):
         return jsonify({"error": result.get("error", "Analysis failed.")}), result.get("status", 400)
     return jsonify(result)

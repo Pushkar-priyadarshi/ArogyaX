@@ -580,6 +580,63 @@ def profile():
     return jsonify({"user": user.to_client()})
 
 
+@auth_bp.post("/profile/avatar")
+@jwt_required()
+def upload_avatar():
+    """Upload or replace the signed-in user's profile photo."""
+    from pathlib import Path
+
+    from ..utils.security import require_active_user
+    from .listings import validate_image_file
+
+    user, err = require_active_user()
+    if err:
+        return err
+    file_storage = request.files.get("avatar")
+    if not file_storage or not file_storage.filename:
+        return jsonify({"error": "Attach an image file named 'avatar'."}), 400
+    mime, error = validate_image_file(file_storage)
+    if error:
+        return jsonify({"error": error}), 400
+    ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}[mime]
+    safe_id = "".join(ch for ch in str(user.id) if ch.isalnum() or ch in "-_")[:64]
+    target_dir = Path(current_app.config["UPLOAD_FOLDER"]) / "avatars"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    for old in target_dir.glob(f"{safe_id}.*"):
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    file_storage.save(target_dir / f"{safe_id}{ext}")
+    client = user.to_client()
+    return jsonify({"ok": True, "avatarUrl": client.get("avatarUrl", ""), "user": client})
+
+
+@auth_bp.put("/profile/password")
+@jwt_required()
+def change_password():
+    """Change the password for the signed-in user after checking the current password."""
+    from ..utils.security import require_active_user
+
+    user, err = require_active_user()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    current = data.get("currentPassword") or ""
+    new = data.get("newPassword") or ""
+    if not current or not new:
+        return jsonify({"error": "Current and new password are required."}), 400
+    if not verify_password(user.password_hash, current):
+        return jsonify({"error": "Current password is incorrect."}), 400
+    if len(new) < 6:
+        return jsonify({"error": "New password must be at least 6 characters."}), 400
+    if new == current:
+        return jsonify({"error": "New password must be different from the current password."}), 400
+    user.password_hash = hash_password(new)
+    db.session.commit()
+    return jsonify({"ok": True})
+
+
 @auth_bp.post("/forgot-password")
 @limiter.limit(_auth_limit)
 def forgot_password():

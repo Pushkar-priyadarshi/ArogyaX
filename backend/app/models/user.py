@@ -1,6 +1,7 @@
 """User accounts and email OTP challenges."""
 
 from datetime import datetime, timezone
+from pathlib import Path
 
 from ..extensions import db
 
@@ -69,10 +70,28 @@ class User(db.Model):
             "ratingCount": rating_count,
         }
 
+    def avatar_url(self):
+        """Return the URL of the uploaded profile photo, or an empty string."""
+        try:
+            from flask import current_app, has_app_context
+
+            if not has_app_context():
+                return ""
+            root = Path(current_app.config["UPLOAD_FOLDER"]) / "avatars"
+            safe_id = "".join(ch for ch in str(self.id) if ch.isalnum() or ch in "-_")[:64]
+            for ext in (".jpg", ".png", ".webp"):
+                candidate = root / f"{safe_id}{ext}"
+                if candidate.is_file():
+                    return f"/api/uploads/avatars/{safe_id}{ext}?v={int(candidate.stat().st_mtime)}"
+        except Exception:
+            pass
+        return ""
+
     def to_client(self):
         profile = self.public_profile()
         profile.update(
             {
+                "avatarUrl": self.avatar_url(),
                 "email": self.email,
                 "authProvider": self.auth_provider,
                 "emailVerified": bool(self.email_verified),

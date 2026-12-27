@@ -46,7 +46,10 @@ def validate_listing_payload(data):
     if not category_id:
         return None, "An equipment category is required."
 
-    condition = data.get("condition")
+    raw_condition = str(data.get("condition") or "").strip()
+    condition_lookup = {c.upper(): c for c in VALID_CONDITIONS}
+    condition_lookup["LIKE_NEW"] = "Like New"
+    condition = condition_lookup.get(raw_condition.upper(), raw_condition)
     if condition not in VALID_CONDITIONS:
         return None, "Invalid equipment condition."
 

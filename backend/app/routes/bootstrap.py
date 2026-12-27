@@ -197,7 +197,7 @@ def uploaded_file(filename):
     if not target:
         return jsonify({"error": "Resource not found."}), 404
     path = Path(target).resolve()
-    if path.parent != root and root / "listings" != path.parent and root / "verification" != path.parent:
+    if path.parent != root and root / "listings" != path.parent and root / "verification" != path.parent and root / "avatars" != path.parent:
         return jsonify({"error": "Resource not found."}), 404
     if not path.is_file():
         return jsonify({"error": "Resource not found."}), 404

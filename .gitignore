@@ -15,8 +15,19 @@ backend/arogyax_dev.db
 # Uploaded user files
 backend/uploads/
 
+# Local training data and runs (weights stay: backend/ai_models/equipment_yolo.pt)
+datasets/
+backend/ai_models/training_runs/
+backend/ai_models/yolo11n.pt
+backend/ai_models/yolov8s-worldv2.pt
+backend/ai_models/listings.faiss
+backend/ai_models/listings_ids.json
+
 # Logs and local tooling
 *.log
 .freebuff/
 .cloud-attachments/
 .pytest_cache/
+
+# AI model runtime files
+backend/ai_models/*.txt

@@ -1,5 +1,6 @@
 """ArogyaX Flask application factory."""
 
+import tempfile
 from pathlib import Path
 
 from flask import Flask, jsonify
@@ -22,6 +23,10 @@ def create_app(config_object=Config, testing=False):
             JWT_COOKIE_SECURE=False,
             SERVE_FRONTEND=False,
             AI_DISABLE_EMBEDDINGS=True,
+            # Tests must not call a real Gemini key from the local .env.
+            GEMINI_API_KEY="your_api_key_here",
+            # Tests must not load the local YOLO weights either.
+            AI_MODELS_FOLDER=str(Path(tempfile.gettempdir()) / "arogyax_test_no_models"),
         )
 
     db.init_app(app)

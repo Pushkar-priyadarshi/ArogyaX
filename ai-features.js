@@ -40,32 +40,158 @@
 
   /* ---------------- Recipient ---------------- */
   let lastQuery = "";
-  async function renderRecipient() {
-    const u = user();
-    if (!u || u.role === "ADMIN") { root.innerHTML = ""; return; }
-    root.innerHTML =
-      '<div class="ai-section-banner"><div><strong>AI Discovery &amp; Smart Matching</strong><span>Natural-language search, explainable match scores, and automated match alerts</span></div></div>' +
-      card("Smart Equipment Search", "Natural language, English or हिंदी — understands terms like \"free\", \"under 5000\", city names, and equipment typos.",
-        '<div class="ai-search-row"><input id="ai-q" type="text" placeholder="e.g. free wheelchair near Bhopal / oxygen under 7000" value="' + esc(lastQuery) + '"><button id="ai-search-btn" type="button">Search</button></div>' +
-        '<div class="ai-quick-row"><span class="ai-muted">Try:</span>' +
-        ["free wheelchair", "oxygen concentrator", "hospital bed", "walker Bhopal"]
-          .map((sample) => '<button type="button" class="ai-chip-btn" data-sample-q="' + esc(sample) + '">' + esc(sample) + "</button>").join("") +
-        '</div><div id="ai-search-results"></div>', "SEARCH") +
-      card("Recommended For You", "Transparent 6-factor match scoring from your saved preferences and real exchange history. ML re-ranking activates after ≥40 real feedback events.",
-        '<div id="ai-recs" class="ai-muted">Loading recommendations…</div>', "MATCH") +
-      card("Match Preferences & Alerts", "Saved in MySQL. ArogyaX notifies you automatically when a newly approved listing scores ≥ 60%.",
-        '<div id="ai-prefs">Loading…</div>', "ALERTS");
 
-    document.getElementById("ai-search-btn").addEventListener("click", runSearch);
-    document.getElementById("ai-q").addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
-    root.querySelectorAll("[data-sample-q]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.getElementById("ai-q").value = btn.dataset.sampleQ;
+  function searchCardHtml() {
+    return card("Smart Equipment Search", "Natural language, English or हिंदी — understands terms like \"free\", \"under 5000\", city names, and equipment typos.",
+      '<div class="ai-search-row"><input id="ai-q" type="text" placeholder="e.g. free wheelchair near Bhopal / oxygen under 7000" value="' + esc(lastQuery) + '"><button id="ai-search-btn" type="button">Search</button></div>' +
+      '<div class="ai-quick-row"><span class="ai-muted">Try:</span>' +
+      ["free wheelchair", "oxygen concentrator", "hospital bed", "walker Bhopal"]
+        .map((sample) => '<button type="button" class="ai-chip-btn" data-sample-q="' + esc(sample) + '">' + esc(sample) + "</button>").join("") +
+      '</div><div id="ai-search-results"></div>', "SEARCH");
+  }
+
+  function wireSearch() {
+    const btn = document.getElementById("ai-search-btn");
+    const input = document.getElementById("ai-q");
+    if (btn) btn.addEventListener("click", runSearch);
+    if (input) input.addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
+    document.querySelectorAll("[data-sample-q]").forEach((btnSample) => {
+      btnSample.addEventListener("click", () => {
+        const inp = document.getElementById("ai-q");
+        if (inp) inp.value = btnSample.dataset.sampleQ;
         runSearch();
       });
     });
+  }
+
+  /* Right-side "Recommendations" tag, sliding drawer and Preferences popup.
+     These live on <body>, outside #app, so portal re-renders keep them. */
+  let recsOpen = false;
+  let prefOpen = false;
+
+  function ensureSideUI() {
+    if (!document.getElementById("ai-recs-tag")) {
+      const tag = document.createElement("button");
+      tag.id = "ai-recs-tag";
+      tag.type = "button";
+      tag.className = "recs-side-tag";
+      tag.setAttribute("aria-controls", "ai-recs-drawer");
+      tag.setAttribute("aria-expanded", "false");
+      tag.innerHTML = '<span class="recs-side-star">★</span> Recommendations';
+      tag.addEventListener("click", toggleRecs);
+      tag.style.display = (user() && user().role !== "ADMIN" && activeRole() === "recipient") ? "" : "none";
+      document.body.appendChild(tag);
+
+      const overlay = document.createElement("div");
+      overlay.id = "ai-recs-overlay";
+      overlay.className = "recs-overlay";
+      overlay.addEventListener("click", closeRecs);
+      document.body.appendChild(overlay);
+
+      const drawer = document.createElement("aside");
+      drawer.id = "ai-recs-drawer";
+      drawer.className = "recs-drawer";
+      drawer.setAttribute("aria-label", "Recommended for you");
+      drawer.innerHTML =
+        '<header class="recs-drawer-head"><div><strong>Recommended For You</strong>' +
+        '<span class="ai-muted">Matches from your saved preferences and exchange history.</span></div>' +
+        '<button type="button" class="recs-close" id="ai-recs-close" aria-label="Close recommendations">✕</button></header>' +
+        '<div class="recs-drawer-body"><div id="ai-recs" class="ai-muted">Loading recommendations…</div></div>';
+      drawer.querySelector("#ai-recs-close").addEventListener("click", closeRecs);
+      document.body.appendChild(drawer);
+    }
+    if (!document.getElementById("ai-pref-modal")) {
+      const modal = document.createElement("div");
+      modal.id = "ai-pref-modal";
+      modal.className = "ai-pref-backdrop";
+      modal.setAttribute("aria-hidden", "true");
+      modal.innerHTML =
+        '<div class="ai-pref-modal" role="dialog" aria-modal="true" aria-label="Preferences">' +
+        '<header class="ai-pref-modal-head"><div><strong>Preferences</strong>' +
+        '<span class="ai-muted">City, budget, categories and alerts used for your recommendations.</span></div>' +
+        '<button type="button" class="recs-close" id="ai-pref-close" aria-label="Close preferences">✕</button></header>' +
+        '<div class="ai-pref-modal-body"><div id="ai-prefs">Loading…</div></div></div>';
+      modal.addEventListener("click", (e) => { if (e.target === modal) closePreferences(); });
+      modal.querySelector("#ai-pref-close").addEventListener("click", closePreferences);
+      document.body.appendChild(modal);
+    }
+    if (!window.__aiSideEscBound) {
+      window.__aiSideEscBound = true;
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { closeRecs(); closePreferences(); }
+      });
+    }
+  }
+
+  function openRecs() {
+    ensureSideUI();
+    const d = document.getElementById("ai-recs-drawer");
+    const o = document.getElementById("ai-recs-overlay");
+    const t = document.getElementById("ai-recs-tag");
+    if (!d) return;
+    recsOpen = true;
+    d.classList.add("open");
+    if (o) o.classList.add("open");
+    if (t) t.setAttribute("aria-expanded", "true");
     loadRecommendations();
+  }
+  function closeRecs() {
+    recsOpen = false;
+    const d = document.getElementById("ai-recs-drawer");
+    const o = document.getElementById("ai-recs-overlay");
+    const t = document.getElementById("ai-recs-tag");
+    if (d) d.classList.remove("open");
+    if (o) o.classList.remove("open");
+    if (t) t.setAttribute("aria-expanded", "false");
+  }
+  function toggleRecs() { if (recsOpen) closeRecs(); else openRecs(); }
+
+  function openPreferences() {
+    ensureSideUI();
+    const m = document.getElementById("ai-pref-modal");
+    if (!m) return;
+    prefOpen = true;
+    m.classList.add("open");
+    m.setAttribute("aria-hidden", "false");
     loadPreferences();
+  }
+  function closePreferences() {
+    prefOpen = false;
+    const m = document.getElementById("ai-pref-modal");
+    if (!m) return;
+    m.classList.remove("open");
+    m.setAttribute("aria-hidden", "true");
+  }
+
+  function mountRecipient() {
+    const u = user();
+    const show = Boolean(u && u.role !== "ADMIN" && activeRole() === "recipient");
+    const slot = document.getElementById("ai-search-slot");
+    const tag = document.getElementById("ai-recs-tag");
+    if (tag) tag.style.display = show ? "" : "none";
+    if (!show) {
+      if (slot) { slot.innerHTML = ""; slot.dataset.aiMounted = ""; }
+      root.innerHTML = "";
+      closeRecs();
+      return;
+    }
+    ensureSideUI();
+    const tag2 = document.getElementById("ai-recs-tag");
+    if (tag2) tag2.style.display = "";
+    root.innerHTML = "";
+    if (!slot) return; // Smart search shows only on the Browse Equipment tab
+    if (slot.dataset.aiMounted !== "1") {
+      slot.dataset.aiMounted = "1";
+      slot.innerHTML = searchCardHtml();
+      wireSearch();
+      if (lastQuery) runSearch();
+    }
+  }
+
+  async function renderRecipient() {
+    mountRecipient();
+    if (recsOpen) loadRecommendations();
+    if (prefOpen) loadPreferences();
   }
 
   async function runSearch() {
@@ -171,8 +297,9 @@
         preferredConditions: [...document.querySelectorAll(".pf-cond:checked")].map((c) => c.value)
       };
       const saved = await API.post("/api/ai/preferences", payload);
-      document.getElementById("pf-msg").textContent = saved.ok ? "Saved ✓" : "Save failed.";
-      if (saved.ok) loadRecommendations();
+      const msg = document.getElementById("pf-msg");
+      if (msg) msg.textContent = saved.ok ? "Saved ✓" : "Save failed.";
+      if (saved.ok && recsOpen) loadRecommendations();
     });
   }
 
@@ -230,27 +357,53 @@
     const out = document.getElementById("ai-img-out");
     if (!file) return;
     out.innerHTML = '<p class="ai-muted">Analysing image…</p>';
+    const val = (id) => { const el = document.getElementById(id); return el ? el.value : ""; };
     const fd = new FormData();
     fd.append("image", file);
+    fd.append("title", val("ai-title"));
+    fd.append("brand", val("ai-brand"));
+    fd.append("condition", val("ai-cond"));
+    fd.append("categoryId", val("ai-cat"));
+    fd.append("notes", val("ai-notes"));
     const res = await API.postForm("/api/ai/listing/analyse-image", fd);
     if (!res.ok) { out.innerHTML = '<p class="ai-error">' + esc((res.data && res.data.error) || "Analysis failed.") + "</p>"; return; }
     const d = res.data;
     const q = d.quality || {};
-    const hasDraft = Boolean(d.draft && (d.draft.title || d.draft.description || d.draft.categoryId));
+    const validity = d.validity || { valid: true, checked: false, issue: "" };
+    const labels = (d.detection.labels || []);
+    const hasDraft = Boolean(d.draft && (d.draft.title || d.draft.description || d.draft.categoryId)) && validity.valid;
+    const damageText = (d.vlm && d.vlm.damage) || d.damage || "not assessed";
+    const detectionText = d.detection.available
+      ? (labels.length ? labels.map((l) => esc(l.label) + " " + Math.round(l.confidence * 100) + "%").join(", ") : "no equipment detected")
+      : "skipped — " + esc(d.detection.reason || "");
     out.innerHTML = '<div class="ai-result"><div class="ai-result-head"><strong>Photo Analysis</strong>' +
-      '<span class="ai-chip ' + (d.vlm.available ? "ok" : "warn") + '">' + (d.vlm.available ? "Gemini vision" : "OpenCV quality · " + esc(d.vlm.reason || "")) + "</span></div>" +
+      (validity.checked && !validity.valid
+        ? '<span class="ai-chip bad">Invalid photo</span>'
+        : '<span class="ai-chip ' + (d.vlm.available ? "ok" : "warn") + '">' + (d.vlm.available ? "Gemini vision" : "OpenCV quality · " + esc(d.vlm.reason || "")) + "</span>") + "</div>" +
+      (validity.checked
+        ? '<div class="ai-validity ' + (validity.valid ? "ok" : "bad") + '">' +
+          (validity.valid
+            ? "✓ Photo matches the given title, category and description."
+            : "✗ Invalid equipment photo: " + esc(validity.issue || "The photo does not match the given title and category.")) + "</div>"
+        : "") +
       '<div class="ai-stats" style="margin-top:8px">' +
       "<div><strong>" + (q.width || "?") + "×" + (q.height || "?") + "</strong><span>Resolution</span></div>" +
       "<div><strong>" + (q.sharpness != null ? q.sharpness : "?") + "</strong><span>Sharpness (" + (q.isBlurry ? "blurry" : "sharp") + ")</span></div>" +
       "<div><strong>" + (q.brightness != null ? q.brightness : "?") + "</strong><span>Brightness</span></div></div>" +
       '<ul class="ai-facts">' +
       (d.warnings || []).map((w) => "<li>⚠ " + esc(w) + "</li>").join("") +
-      "<li>Equipment detection: " + (d.detection.available ? (d.detection.labels || []).map((l) => esc(l.label) + " " + Math.round(l.confidence * 100) + "%").join(", ") : "skipped — " + esc(d.detection.reason || "")) + "</li>" +
-      "<li>Damage: " + esc(d.damage || "not assessed") + "</li>" +
+      "<li>Equipment detection: " + detectionText + "</li>" +
+      "<li>Damage: " + esc(damageText) + "</li>" +
       "</ul>" +
       (hasDraft ? '<div class="ai-btn-row"><button type="button" class="ai-btn primary" id="ai-apply-photo">Apply Photo Draft to Wizard ↑</button></div>' : "") +
       (d.draft && d.draft.description ? '<p class="ai-muted">Suggested title: ' + esc(d.draft.title || "—") + '</p><textarea readonly rows="3">' + esc(d.draft.description) + "</textarea>" : "") +
       '<p class="ai-note">' + esc(d.note || "") + "</p></div>";
+    if (validity.checked && !validity.valid) {
+      const issue = validity.issue || "The photo does not match the given title and category. Upload a photo of the equipment.";
+      if (window.ArogyaPortal && typeof window.ArogyaPortal.showAlert === "function") {
+        window.ArogyaPortal.showAlert("Invalid equipment photo", issue);
+      }
+    }
     const applyPhotoBtn = document.getElementById("ai-apply-photo");
     if (applyPhotoBtn) {
       applyPhotoBtn.addEventListener("click", () => applyDraft({
@@ -266,16 +419,19 @@
   async function renderAdmin() {
     const u = user();
     if (!u || u.role !== "ADMIN") { root.innerHTML = ""; return; }
+    const adminTabs = [
+      ["ops", "System Health", "Check that the AI services work", "<strong>System Health</strong> shows if each AI service is ready. Green = ready. Amber = the service uses a simple fallback. You can run checks with the buttons below."],
+      ["fraud", "Suspicious Activity", "Review listings and accounts that look wrong", "<strong>Suspicious Activity</strong> lists possible fraud or scam cases. The system only marks them. It never blocks a user by itself. You choose the review status."],
+      ["demand", "Demand & Shortages", "See where equipment is needed most", "<strong>Demand &amp; Shortages</strong> shows what people ask for, where supply is low, and a 3-month demand forecast."],
+      ["telemetry", "Search & Feedback", "See what users search for", "<strong>Search &amp; Feedback</strong> shows recent search words and how users react to suggested listings. These signals train the ranking after 40 actions."]
+    ];
+    const activeTab = adminTabs.find((t) => t[0] === adminSubTab) || adminTabs[0];
     root.innerHTML =
-      '<div class="ai-section-banner"><div><strong>AI Operations &amp; Decision Intelligence</strong><span>Fraud review, shortage matrix, regional clustering, forecasting, and search telemetry</span></div></div>' +
+      '<div class="ai-section-banner"><div><strong>AI Tools &amp; System Health</strong><span>Check AI services, review suspicious activity, see equipment shortages, and read search data.</span></div></div>' +
       '<div class="ai-tabs">' +
-      [
-        ["ops", "Operations & Health"],
-        ["fraud", "Fraud & Anomalies"],
-        ["demand", "Demand & Shortages"],
-        ["telemetry", "Search & ML Signals"]
-      ].map(([id, lbl]) => '<button type="button" class="ai-tab ' + (adminSubTab === id ? "active" : "") + '" data-ai-tab="' + id + '">' + lbl + "</button>").join("") +
+      adminTabs.map(([id, lbl, hint]) => '<button type="button" class="ai-tab ' + (adminSubTab === id ? "active" : "") + '" title="' + esc(hint) + '" data-ai-tab="' + id + '">' + lbl + "</button>").join("") +
       "</div>" +
+      '<div class="ai-help">' + activeTab[3] + "</div>" +
       '<div id="ai-admin-panel"></div>';
 
     root.querySelectorAll("[data-ai-tab]").forEach((btn) => {
@@ -294,15 +450,15 @@
   function renderAdminOps() {
     const host = document.getElementById("ai-admin-panel");
     host.innerHTML = card(
-      "AI Operations & System Status",
-      "Run integrity scans or rebuild the FAISS vector index from active MySQL listings.",
+      "AI System Status",
+      "Each chip shows one AI service. Run a check with the buttons. A check changes nothing by itself.",
       '<div id="ai-status" class="ai-muted">Loading status…</div>' +
-      '<div class="ai-btn-row">' +
-      '<button id="ai-scan" class="ai-btn primary" type="button">Run full fraud scan</button>' +
-      '<button id="ai-anom" class="ai-btn" type="button">Run Isolation Forest anomalies</button>' +
-      '<button id="ai-rebuild" class="ai-btn ghost" type="button">Rebuild FAISS index</button>' +
+      '<div class="ai-action-grid">' +
+      '<div class="ai-action"><button id="ai-scan" class="ai-btn primary" type="button">Scan for fraud</button><span>Check listings, accounts and messages for scam signs.</span></div>' +
+      '<div class="ai-action"><button id="ai-anom" class="ai-btn" type="button">Check unusual accounts</button><span>Spot accounts with strange activity or duplicate contact details.</span></div>' +
+      '<div class="ai-action"><button id="ai-rebuild" class="ai-btn ghost" type="button">Rebuild search index</button><span>Update the search data from active listings.</span></div>' +
       '</div><div id="ai-ops-out"></div>',
-      "OPS"
+      "SYSTEM"
     );
     loadAiStatus();
     document.getElementById("ai-scan").addEventListener("click", async () => {
@@ -325,7 +481,7 @@
     });
     document.getElementById("ai-rebuild").addEventListener("click", async () => {
       const out = document.getElementById("ai-ops-out");
-      out.innerHTML = '<p class="ai-muted">Rebuilding FAISS index…</p>';
+      out.innerHTML = '<p class="ai-muted">Rebuilding search index…</p>';
       const res = await API.post("/api/admin/ai/embeddings/rebuild", {});
       out.innerHTML = res.ok
         ? '<p class="ai-chip ok">Indexed ' + (res.data.count || 0) + " active listings.</p>"
@@ -338,23 +494,25 @@
     const res = await API.get("/api/ai/status");
     if (!res.ok || !box) return;
     const d = res.data;
-    const chip = (label, ok, detail) => '<span class="ai-chip ' + (ok ? "ok" : "warn") + '">' + esc(label) + ": " + esc(detail) + "</span>";
+    const chip = (label, ok, detail, tip) => '<span class="ai-chip ' + (ok ? "ok" : "warn") + '" title="' + esc(tip) + '">' + esc(label) + ": " + esc(detail) + "</span>";
+    const mlOn = Array.isArray(d.mlRanking) ? d.mlRanking[0] : false;
+    const mlCount = Array.isArray(d.mlRanking) ? d.mlRanking[1] : 0;
     box.innerHTML = '<div class="ai-chip-strip">' +
-      chip("Gemini", d.gemini.configured, d.gemini.configured ? "configured" : "key not set") +
-      chip("Embeddings", d.embeddingModel.available, d.embeddingModel.available ? d.embeddingModel.model : "keyword fallback") +
-      chip("YOLO", d.yolo && d.yolo.available, (d.yolo && d.yolo.available) ? "weights loaded" : "not loaded") +
-      chip("ML ranking", Array.isArray(d.mlRanking) ? d.mlRanking[0] : false, (Array.isArray(d.mlRanking) ? d.mlRanking[1] : 0) + "/40 feedback signals") +
-      chip("Scheduler", d.schedulerActive, d.schedulerActive ? "active" : "manual") +
+      chip("Gemini AI", d.gemini.configured, d.gemini.configured ? "Ready" : "Not set", "Powers the Assist chat and the photo and description tools.") +
+      chip("Smart search", d.embeddingModel.available, d.embeddingModel.available ? "Ready" : "Basic keyword fallback", "Finds listings by meaning, not only by exact words.") +
+      chip("Photo detector", d.yolo && d.yolo.available, (d.yolo && d.yolo.available) ? "Ready" : "Not loaded", "Checks uploaded photos for medical equipment.") +
+      chip("Personalised ranking", mlOn, mlOn ? "Active" : "Learning (" + mlCount + " of 40 signals)", "Learns from user clicks and completed requests to rank listings.") +
+      chip("Auto alerts", d.schedulerActive, d.schedulerActive ? "On timer" : "Manual only", "Sends saved-search alerts and runs checks on a timer.") +
       "</div>";
   }
 
   function renderAdminFraud() {
     const host = document.getElementById("ai-admin-panel");
     host.innerHTML = card(
-      "Fraud & Risk Review Queue",
-      "Duplicate images (pHash), near-duplicate text, scam message patterns, and account heuristics. Suspensions remain human decisions.",
+      "Suspicious Activity for Review",
+      "The system marks possible problems: same photo or text in many listings, scam words in messages, and strange account activity. It never suspends a user by itself. You decide the result.",
       '<div id="ai-flags">Loading…</div>',
-      "SAFETY"
+      "REVIEW"
     );
     loadFlags();
   }
@@ -367,11 +525,23 @@
     const flags = res.data.flags || [];
     const users = res.data.users || {};
     if (!flags.length) { box.innerHTML = '<p class="ai-muted">No fraud flags. Clean queue ✓</p>'; return; }
-    box.innerHTML = '<div class="ai-table-wrap"><table class="ai-table"><thead><tr><th>Risk</th><th>Type</th><th>User</th><th>Evidence</th><th>Status</th><th>Review</th></tr></thead><tbody>' +
-      flags.map((f) => '<tr><td><span class="ai-score">' + Math.round(f.riskScore) + "</span></td><td>" + esc(f.detectionType) +
+    const typeLabel = (type) => ({
+      DUPLICATE_IMAGE: "Same photo used again",
+      SIMILAR_TEXT: "Similar listing text",
+      SCAM_MESSAGE: "Scam words in message",
+      ACCOUNT_PATTERN: "Unusual account activity"
+    }[type] || type);
+    const statusLabel = (st) => ({
+      OPEN: "New — needs review",
+      REVIEWING: "Under review",
+      DISMISSED: "Dismissed — no problem",
+      ACTION_TAKEN: "Action taken"
+    }[st] || st);
+    box.innerHTML = '<div class="ai-table-wrap"><table class="ai-table"><thead><tr><th>Risk score</th><th>What was found</th><th>Account</th><th>Details</th><th>Current status</th><th>Your decision</th></tr></thead><tbody>' +
+      flags.map((f) => '<tr><td><span class="ai-score" title="Higher score means higher risk">' + Math.round(f.riskScore) + "</span></td><td>" + esc(typeLabel(f.detectionType)) +
         "</td><td>" + esc((users[f.userId] && users[f.userId].name) || f.userId || "—") + '</td><td class="ai-evidence">' + esc(f.evidence) +
-        "</td><td>" + esc(f.status) + '</td><td><select data-flag="' + esc(f.id) + '" class="ai-select">' +
-        ["OPEN", "REVIEWING", "DISMISSED", "ACTION_TAKEN"].map((st) => '<option value="' + st + '" ' + (f.status === st ? "selected" : "") + ">" + st + "</option>").join("") +
+        "</td><td>" + esc(statusLabel(f.status)) + '</td><td><select data-flag="' + esc(f.id) + '" class="ai-select" aria-label="Update review status">' +
+        ["OPEN", "REVIEWING", "DISMISSED", "ACTION_TAKEN"].map((st) => '<option value="' + st + '" ' + (f.status === st ? "selected" : "") + ">" + esc(statusLabel(st)) + "</option>").join("") +
         "</select></td></tr>").join("") +
       "</tbody></table></div>";
     box.querySelectorAll("[data-flag]").forEach((sel) => sel.addEventListener("change", async () => {
@@ -383,12 +553,12 @@
   function renderAdminDemand() {
     const host = document.getElementById("ai-admin-panel");
     host.innerHTML =
-      card("Demand & Shortage Intelligence", "Live aggregation of real equipment requests, state×category shortage scores, K-Means regional clusters, and forecasting.",
+      card("Equipment Requests at a Glance", "Counts real equipment requests per category. Unmet demand means requests without enough active supply.",
         '<div id="ai-demand">Loading…</div>' +
-        '<div class="ai-btn-row"><button id="ai-forecast" class="ai-btn primary" type="button">Run 3-month forecast</button></div>' +
+        '<div class="ai-action-grid"><div class="ai-action"><button id="ai-forecast" class="ai-btn primary" type="button">Predict next 3 months</button><span>Estimates future demand from past requests.</span></div></div>' +
         '<div id="ai-forecast-out"></div>', "DEMAND") +
-      card("State × Category Shortage Matrix", "shortageScore = unfulfilled requests / (active supply + 1)", '<div id="ai-shortages">Loading…</div>', "SHORTAGES") +
-      card("Regional K-Means Clusters", "Groups Indian states by request demand vs active supply.", '<div id="ai-regions">Loading…</div>', "CLUSTERS");
+      card("Shortage by State and Category", "A higher score means more people ask for this item than the active supply can give. Score = unmet requests divided by (active supply + 1).", '<div id="ai-shortages">Loading…</div>', "SHORTAGES") +
+      card("Region Groups", "Groups states that have a similar level of demand and supply.", '<div id="ai-regions">Loading…</div>', "REGIONS");
     loadDemand();
     loadShortages();
     loadRegions();
@@ -402,9 +572,9 @@
     if (!res.ok) { box.innerHTML = '<p class="ai-error">Could not load demand data.</p>'; return; }
     const d = res.data;
     box.innerHTML =
-      '<div class="ai-stats"><div><strong>' + d.totalRequests + "</strong><span>total requests</span></div>" +
-      "<div><strong>" + (d.topCategories || []).length + "</strong><span>categories with activity</span></div>" +
-      "<div><strong>" + (d.unmetDemand || []).length + "</strong><span>states with unmet demand</span></div></div>" +
+      '<div class="ai-stats"><div><strong>' + d.totalRequests + "</strong><span>Total requests</span></div>" +
+      "<div><strong>" + (d.topCategories || []).length + "</strong><span>Categories with requests</span></div>" +
+      "<div><strong>" + (d.unmetDemand || []).length + "</strong><span>States with unmet demand</span></div></div>" +
       ((d.topCategories || []).length
         ? '<div class="ai-table-wrap"><table class="ai-table"><thead><tr><th>Category</th><th>Requests</th><th>Completed</th><th>Unfulfilled</th><th>Active listings</th></tr></thead><tbody>' +
           d.topCategories.map((c) => "<tr><td>" + esc(c.name) + "</td><td>" + c.requests + "</td><td>" + c.completed + "</td><td>" + c.unfulfilled + "</td><td>" + c.activeListings + "</td></tr>").join("") +
@@ -420,7 +590,7 @@
     if (!res.ok) { box.innerHTML = '<p class="ai-error">Could not load shortage matrix.</p>'; return; }
     const rows = (res.data.rows || []).slice(0, 15);
     if (!rows.length) { box.innerHTML = '<p class="ai-muted">No shortage records yet.</p>'; return; }
-    box.innerHTML = '<div class="ai-table-wrap"><table class="ai-table"><thead><tr><th>State</th><th>Category</th><th>Demand</th><th>Unfulfilled</th><th>Active Supply</th><th>Shortage Score</th></tr></thead><tbody>' +
+    box.innerHTML = '<div class="ai-table-wrap"><table class="ai-table"><thead><tr><th>State</th><th>Category</th><th>Requests</th><th>Not fulfilled</th><th>Active supply</th><th>Shortage score</th></tr></thead><tbody>' +
       rows.map((r) => "<tr><td>" + esc(r.state) + "</td><td>" + esc(r.categoryName) + "</td><td>" + r.demand + "</td><td>" + r.unfulfilled + "</td><td>" + r.activeSupply + '</td><td><span class="ai-score">' + r.shortageScore + "</span></td></tr>").join("") +
       "</tbody></table></div>";
   }
@@ -451,7 +621,7 @@
       out.innerHTML = '<p class="ai-chip warn">' + esc((d.limitations || ["No data"])[0]) + "</p>";
       return;
     }
-    out.innerHTML = '<div class="ai-table-wrap"><table class="ai-table"><thead><tr><th>Category</th><th>State</th><th>Period</th><th>Predicted</th><th>Method</th></tr></thead><tbody>' +
+    out.innerHTML = '<div class="ai-table-wrap"><table class="ai-table"><thead><tr><th>Category</th><th>State</th><th>Month</th><th>Expected requests</th><th>Method</th></tr></thead><tbody>' +
       d.forecasts.map((f) => "<tr><td>" + esc(f.categoryName) + "</td><td>" + esc(f.state) + "</td><td>" + esc(f.forecastPeriod) +
         "</td><td>" + f.predictedDemand + '</td><td><span class="ai-chip ' + (f.method === "xgboost" ? "ok" : "warn") + '">' + esc(f.method) + "</span></td></tr>").join("") +
       "</tbody></table></div>" +
@@ -461,8 +631,8 @@
   async function renderAdminTelemetry() {
     const host = document.getElementById("ai-admin-panel");
     host.innerHTML =
-      card("Recommendation Feedback & ML Readiness", "Tracks real user signals (CLICK, REQUEST, COMPLETED, DISMISS) stored in MySQL.", '<div id="ai-fb-sum">Loading…</div>', "ML") +
-      card("Recent Smart Searches", "Latest queries logged across English and Hindi.", '<div id="ai-searches">Loading…</div>', "SEARCH");
+      card("User Feedback Signals", "Shows how users react to suggested listings: clicks, requests, completed handovers and dismissals. At 40 signals, the ranking starts to learn from them.", '<div id="ai-fb-sum">Loading…</div>', "FEEDBACK") +
+      card("Recent Smart Searches", "Latest search words from users in English and Hindi.", '<div id="ai-searches">Loading…</div>', "SEARCH");
 
     const [fbRes, srRes] = await Promise.all([API.get("/api/admin/ai/feedback/summary"), API.get("/api/admin/ai/searches")]);
     const fbBox = document.getElementById("ai-fb-sum");
@@ -475,7 +645,7 @@
         "<div><strong>" + (by.REQUEST || 0) + "</strong><span>Requests</span></div>" +
         "<div><strong>" + (by.COMPLETED || 0) + "</strong><span>Completed</span></div></div>" +
         '<span class="ai-chip ' + (f.mlRankingEligible ? "ok" : "warn") + '">' +
-        (f.mlRankingEligible ? "Stage-2 LogisticRegression active" : "Waiting for 40 signals before Stage-2 ML activates") + "</span>";
+        (f.mlRankingEligible ? "Learning is active" : "Waiting for 40 signals before learning starts") + "</span>";
     }
     const srBox = document.getElementById("ai-searches");
     if (srRes.ok && srBox) {
@@ -504,6 +674,11 @@
     const sig = (u ? u.id : "anon") + "|" + role + "|" + (Store.getState().categories || []).length;
     if (sig !== lastSig) { lastSig = sig; renderers[role](); }
   }
+  window.ArogyaAI = {
+    openPreferences,
+    openRecommendations: openRecs,
+    onRender: () => { if (activeRole() === "recipient") mountRecipient(); }
+  };
   Store.subscribe(refresh);
   Store.init().then(refresh);
   refresh();

@@ -316,17 +316,22 @@
               ${isDark ? "&#9728;" : "&#9790;"}
             </button>
             <button class="icon-btn" id="a11y-toggle" type="button" aria-label="${esc(t("a11y"))}" title="${esc(t("a11y"))}" aria-expanded="${ui.a11yOpen}">Aa</button>
+            ${user && user.role !== "ADMIN" ? `<button class="icon-btn icon-only" id="settings-open" type="button" aria-label="${esc(t("tab_settings"))}" title="${esc(t("tab_settings"))}">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>` : ""}
             ${
               user
                 ? `<span class="user-pill" title="${esc(user.userId)}">
-                    <span class="avatar-dot ${user.role === "ADMIN" ? "admin" : ""}">${esc(
-                      user.name
-                        .split(/\s+/)
-                        .slice(0, 2)
-                        .map((w) => w[0])
-                        .join("")
-                        .toUpperCase()
-                    )}</span>
+                    <span class="avatar-dot ${user.role === "ADMIN" ? "admin" : ""}">${user.avatarUrl
+                      ? `<img src="${esc(user.avatarUrl)}" alt="" />`
+                      : esc(
+                          user.name
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((w) => w[0])
+                            .join("")
+                            .toUpperCase()
+                        )}</span>
                     <span>${esc(user.name)}</span>
                     <span class="badge ${user.role === "ADMIN" ? "badge-purple" : "badge-teal"}">${user.role === "ADMIN" ? "ADMIN" : esc(I18n.tUserType(user.userType))}</span>
                   </span>
@@ -455,11 +460,16 @@
     const seller = Store.findUser(l.sellerId);
     const cat = Store.findCategory(l.categoryId);
     const isSaved = user ? s.wishlist.some((w) => w.userId === user.id && w.listingId === l.id) : false;
+    const imgUrl = coverUrl(l);
 
     return `
       <article class="listing-card">
-        <div class="listing-thumb">
-          <img src="${esc(coverUrl(l))}" alt="${esc(I18n.tListingTitle(l))}" />
+        <div class="listing-thumb${imgUrl ? "" : " no-img"}">
+          <div class="thumb-placeholder" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-4.5-4.5L7 20"/></svg>
+            <span>${esc(t("no_photo_yet"))}</span>
+          </div>
+          ${imgUrl ? `<img src="${esc(imgUrl)}" alt="${esc(I18n.tListingTitle(l))}" loading="lazy" onerror="this.parentNode.classList.add('no-img');this.remove()" />` : ""}
           <div class="thumb-top-left">
             <span class="badge ${l.isFree ? "badge-green" : "badge-blue"}">${esc(l.isFree ? t("free_badge") : t("low_cost_badge"))}</span>
             <span class="badge badge-slate">${esc(I18n.tCond(l.condition))}</span>
@@ -468,30 +478,33 @@
             opts && opts.hideWishlist
               ? ""
               : `<div class="thumb-top-right">
-                  <button class="wishlist-btn ${isSaved ? "saved" : ""}" data-wishlist="${esc(l.id)}">
+                  <button class="wishlist-btn ${isSaved ? "saved" : ""}" data-wishlist="${esc(l.id)}" aria-label="${esc(isSaved ? t("wishlist_saved_lbl") : t("wishlist_save_lbl"))}">
                     ${isSaved ? "&#9829;" : "&#9825;"}
                   </button>
                 </div>`
           }
         </div>
         <div class="listing-body">
-          <div class="between">
+          <div class="between listing-top">
             <span class="badge badge-teal">${esc(cat ? I18n.tCat(cat) : "")}</span>
-            <span class="muted" style="font-size:0.76rem">${l.views} ${esc(t("views_lbl"))}</span>
+            <span class="listing-views">${l.views} ${esc(t("views_lbl"))}</span>
           </div>
           <h3 class="listing-title">${esc(I18n.tListingTitle(l))}</h3>
           <div class="listing-meta">
-            <span>${esc(l.city)}, ${esc(l.state)}</span>
-            <span>${esc(t("qty_lbl"))}: ${l.quantity}</span>
+            <span class="meta-item"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.4"/></svg>${esc(l.city)}, ${esc(l.state)}</span>
+            <span class="meta-item">${esc(t("qty_lbl"))}: ${l.quantity}</span>
             ${listingDistances[l.id] !== undefined ? `<span class="badge badge-blue">${esc(t("km_away", { km: listingDistances[l.id] }))}</span>` : ""}
           </div>
-          <div class="row" style="gap:6px">
+          <div class="row listing-trust" style="gap:6px">
             ${userTypeBadge(seller)}
             ${seller && seller.isVerified ? `<span class="badge badge-green">${esc(t("verified_donor"))}</span>` : `<span class="badge badge-slate">${esc(t("unverified"))}</span>`}
             ${ratingBadge(seller)}
           </div>
           <div class="listing-footer">
-            <span class="price-tag ${l.isFree ? "price-free" : ""}">${l.isFree ? esc(t("free_donation")) : "₹" + Number(l.price).toLocaleString("en-IN")}</span>
+            <div class="listing-price">
+              <span class="price-tag ${l.isFree ? "price-free" : ""}">${l.isFree ? esc(t("free_donation")) : "₹" + Number(l.price).toLocaleString("en-IN")}</span>
+              <span class="listing-price-note">${esc(l.isFree ? t("free_price_note") : t("paid_price_note"))}</span>
+            </div>
             <button class="btn btn-primary btn-sm" data-open-listing="${esc(l.id)}">${esc(t("view_details"))}</button>
           </div>
         </div>
@@ -801,6 +814,10 @@
       bodyHtml = user
         ? renderMessagesView(user.id)
         : renderAuthGate(t("gate_rec_msg_t"), t("gate_rec_msg_d"), "recipient");
+    } else if (ui.recTab === "settings") {
+      bodyHtml = user
+        ? renderSettingsView(user)
+        : renderAuthGate(t("gate_rec_msg_t"), t("gate_rec_msg_d"), "recipient");
     }
 
     return `
@@ -837,6 +854,8 @@
           ${esc(t("tab_messages"))} ${msgUnread > 0 ? `<span class="badge-count">${msgUnread}</span>` : `<span class="pill-num">${user ? s.conversations.filter((c) => c.participantA === user.id || c.participantB === user.id).length : 0}</span>`}
         </button>
       </div>
+
+      ${user && ui.recTab === "browse" ? `<div id="ai-search-slot" class="ai-search-slot"></div>` : ""}
 
       ${bodyHtml}
     `;
@@ -1017,6 +1036,8 @@
       bodyHtml = renderVerificationPanel(user);
     } else if (ui.selTab === "messages") {
       bodyHtml = renderMessagesView(user.id);
+    } else if (ui.selTab === "settings") {
+      bodyHtml = renderSettingsView(user);
     }
 
     return `
@@ -1289,6 +1310,98 @@
   }
 
   // ---- Seller verification panel ----
+  function renderSettingsView(user) {
+    const initial = String(user.name || "U")
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0])
+      .join("").toUpperCase();
+    const avatar = user.avatarUrl
+      ? `<img src="${esc(user.avatarUrl)}" alt="Profile photo" />`
+      : `<span>${esc(initial)}</span>`;
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    const lang = I18n.getLang();
+    const orgField = `<label class="field wide">Organisation name (for Organisation / NGO accounts)<input id="settings-org" class="input" maxlength="160" value="${esc(user.organisationName || "")}" /></label>`;
+    return `
+      <div class="settings-grid">
+        <section class="card card-pad">
+          <h2 class="settings-title">Profile &amp; account</h2>
+          <div class="settings-avatar-row">
+            <div class="settings-avatar">${avatar}</div>
+            <div>
+              <p class="muted" style="margin:0 0 8px">Upload a clear profile photo (JPG, PNG or WebP, up to 5 MB).</p>
+              <label class="btn btn-secondary btn-sm ai-file">Upload photo<input id="settings-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" hidden /></label>
+            </div>
+          </div>
+          <div class="settings-meta">
+            <div><span class="muted">User ID</span><strong>${esc(user.userId)}</strong></div>
+            <div><span class="muted">Email</span><strong>${esc(user.email || "—")}</strong></div>
+            <div><span class="muted">Account type</span><strong>${esc(I18n.tUserType(user.userType))}</strong></div>
+            <div><span class="muted">Status</span><strong>${user.isVerified ? "Verified ✓" : "Not verified yet"}</strong></div>
+            <div><span class="muted">Member since</span><strong>${user.createdAt ? esc(fmtDate(user.createdAt)) : "—"}</strong></div>
+            <div><span class="muted">Rating</span><strong>${Number(user.ratingAverage || 0).toFixed(1)} ★ (${user.ratingCount || 0})</strong></div>
+          </div>
+        </section>
+
+        <section class="card card-pad">
+          <h2 class="settings-title">Personal information</h2>
+          <form id="settings-profile-form" class="settings-form-grid">
+            <label class="field">Full name<input id="settings-name" class="input" maxlength="120" value="${esc(user.name || "")}" required /></label>
+            <label class="field">Email (sign-in ID)<input class="input" value="${esc(user.email || "")}" disabled /></label>
+            <label class="field">Mobile<input id="settings-mobile" class="input" maxlength="24" value="${esc(user.mobile || "")}" /></label>
+            <label class="field">City<input id="settings-city" class="input" maxlength="80" value="${esc(user.city || "")}" /></label>
+            <label class="field">State<input id="settings-state" class="input" maxlength="80" value="${esc(user.state || "")}" /></label>
+            <label class="field">Pincode<input id="settings-pincode" class="input" maxlength="10" value="${esc(user.pincode || "")}" /></label>
+            <label class="field wide">Address<input id="settings-address" class="input" maxlength="255" value="${esc(user.address || "")}" /></label>
+            ${orgField}
+            <div class="wide row" style="justify-content:flex-end"><button class="btn btn-primary" type="submit">Save changes</button></div>
+          </form>
+        </section>
+
+        <section class="card card-pad">
+          <h2 class="settings-title">Change password</h2>
+          <form id="settings-password-form" class="settings-form-grid">
+            <label class="field wide">Current password<input id="settings-current-password" class="input" type="password" autocomplete="current-password" required /></label>
+            <label class="field">New password<input id="settings-new-password" class="input" type="password" minlength="6" autocomplete="new-password" required /></label>
+            <label class="field">Confirm new password<input id="settings-confirm-password" class="input" type="password" minlength="6" autocomplete="new-password" required /></label>
+            <div class="wide row" style="justify-content:space-between;align-items:center">
+              <span id="settings-password-msg" class="muted"></span>
+              <button class="btn btn-primary" type="submit">Update password</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card card-pad">
+          <h2 class="settings-title">Display preferences</h2>
+          <div class="settings-pref-row">
+            <div>
+              <strong>Language</strong>
+              <p class="muted" style="margin:2px 0 0">Choose the language for the interface.</p>
+            </div>
+            <div class="lang-toggle" role="group" aria-label="Language switcher">
+              <button type="button" class="lang-btn ${lang === "en" ? "active" : ""}" data-set-lang="en">English</button>
+              <button type="button" class="lang-btn ${lang === "hi" ? "active" : ""}" data-set-lang="hi">हिंदी</button>
+            </div>
+          </div>
+          <div class="settings-pref-row">
+            <div>
+              <strong>Theme</strong>
+              <p class="muted" style="margin:2px 0 0">Switch between light and dark mode.</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" type="button" id="settings-theme-toggle">${isDark ? "Light mode" : "Dark mode"}</button>
+          </div>
+          <div class="settings-pref-row">
+            <div>
+              <strong>Preferences</strong>
+              <p class="muted" style="margin:2px 0 0">Choose your city, budget, equipment categories and match alerts for recommendations.</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" type="button" id="settings-prefs-open">Open preferences</button>
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
   function renderVerificationPanel(user) {
     const s = Store.getState();
     const pending = s.verificationRequests.find((v) => v.status === "PENDING");
@@ -1429,6 +1542,7 @@
         </div>
       `;
     } else if (ui.admTab === "moderation") {
+      // Moderation queue: filter and bulk actions stay the same, the guide above explains the page.
       const list =
         ui.admListingFilter === "ALL"
           ? s.listings
@@ -1896,6 +2010,14 @@
         <button class="subtab ${ui.admTab === "analytics" ? "active" : ""}" data-adm-tab="analytics">${esc(t("tab_analytics"))}</button>
       </div>
 
+      <div class="adm-guide" role="note">
+        <span class="adm-guide-icon" aria-hidden="true">i</span>
+        <div>
+          <strong>${esc(t("adm_guide_label"))}</strong>
+          <p>${esc(t("adm_guide_" + ui.admTab))}</p>
+        </div>
+      </div>
+
       ${bodyHtml}
     `;
   }
@@ -1969,6 +2091,24 @@
   function renderModal() {
     if (!ui.modal) return "";
     const user = currentUser();
+
+    if (ui.modal.type === "alert") {
+      return `
+        <div class="modal-backdrop" id="modal-backdrop">
+          <div class="modal modal-alert" role="alertdialog" aria-modal="true">
+            <div class="modal-header">
+              <strong>${esc(ui.modal.title || "Invalid equipment")}</strong>
+            </div>
+            <div class="modal-body stack">
+              <div class="modal-alert-icon">!</div>
+              <p class="modal-alert-msg">${esc(ui.modal.message || "")}</p>
+              <div class="row" style="justify-content:flex-end">
+                <button class="btn btn-primary" type="button" id="modal-close-2">${esc(t("close_btn"))}</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }
 
     if (ui.modal.type === "detail") {
       const l = Store.findListing(ui.modal.id);
@@ -2268,6 +2408,7 @@
     `;
 
     bindEvents();
+    if (window.ArogyaAI && typeof window.ArogyaAI.onRender === "function") window.ArogyaAI.onRender();
 
     if (activeId) {
       const nextActive = document.getElementById(activeId);
@@ -2343,6 +2484,83 @@
       logoutBtn.addEventListener("click", async () => {
         await Store.logoutUser();
         window.location.href = I18n.withLangParam("login.html");
+      });
+    }
+
+    // Settings tab (gear icon in the top bar)
+    const settingsOpen = document.getElementById("settings-open");
+    if (settingsOpen) {
+      settingsOpen.addEventListener("click", () => {
+        if (ui.role === "seller") ui.selTab = "settings";
+        else ui.recTab = "settings";
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+    const settingsAvatar = document.getElementById("settings-avatar-file");
+    if (settingsAvatar) {
+      settingsAvatar.addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const res = await Store.uploadAvatar(file);
+        if (!res.ok) toast(res.error || "Photo upload failed.", "error");
+        else toast("Profile photo updated.");
+      });
+    }
+    const settingsPrefs = document.getElementById("settings-prefs-open");
+    if (settingsPrefs) {
+      settingsPrefs.addEventListener("click", () => {
+        if (window.ArogyaAI && typeof window.ArogyaAI.openPreferences === "function") window.ArogyaAI.openPreferences();
+      });
+    }
+    const settingsTheme = document.getElementById("settings-theme-toggle");
+    if (settingsTheme) {
+      settingsTheme.addEventListener("click", () => {
+        const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        if (next === "dark") document.documentElement.setAttribute("data-theme", "dark");
+        else document.documentElement.removeAttribute("data-theme");
+        try { localStorage.setItem("arogyax_theme_v1", next); } catch {}
+        render();
+      });
+    }
+    const settingsProfile = document.getElementById("settings-profile-form");
+    if (settingsProfile) {
+      settingsProfile.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const val = (id) => { const el = document.getElementById(id); return el ? el.value : ""; };
+        const res = await Store.updateProfile({
+          name: val("settings-name"),
+          mobile: val("settings-mobile"),
+          city: val("settings-city"),
+          state: val("settings-state"),
+          pincode: val("settings-pincode"),
+          address: val("settings-address"),
+          organisationName: val("settings-org")
+        });
+        if (!res.ok) toast(res.error || "Could not save profile.", "error");
+        else toast("Profile information saved.");
+      });
+    }
+    const settingsPassword = document.getElementById("settings-password-form");
+    if (settingsPassword) {
+      settingsPassword.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById("settings-password-msg");
+        const current = document.getElementById("settings-current-password").value;
+        const next = document.getElementById("settings-new-password").value;
+        const confirm = document.getElementById("settings-confirm-password").value;
+        if (next !== confirm) {
+          if (msg) msg.textContent = "New password and confirm password do not match.";
+          return;
+        }
+        const res = await Store.changePassword(current, next);
+        if (!res.ok) {
+          if (msg) msg.textContent = res.error || "Could not update password.";
+        } else {
+          settingsPassword.reset();
+          if (msg) msg.textContent = "Password updated ✓";
+          toast("Password updated.");
+        }
       });
     }
 
@@ -2949,7 +3167,12 @@
         }
         const res = await Store.saveListing(currentUser().id, w, w.editId);
         if (!res.ok) {
-          toast(res.error, "error");
+          if (/^Invalid/i.test(res.error || "")) {
+            ui.modal = { type: "alert", title: "Invalid equipment", message: res.error };
+            render();
+          } else {
+            toast(res.error, "error");
+          }
           return;
         }
         toast("Listing submitted! It is now in PENDING status awaiting Administrator review.");
@@ -3162,6 +3385,10 @@
       if (!listingId) return;
       Store.incrementListingView(listingId);
       ui.modal = { type: "detail", id: listingId, imgIndex: 0 };
+      render();
+    },
+    showAlert: (title, message) => {
+      ui.modal = { type: "alert", title: title || "Invalid equipment", message: message || "" };
       render();
     },
     applyAiDraft: (draft) => {

@@ -1,6 +1,6 @@
 // ArogyaX service worker: keeps the static app shell available offline.
 // API calls are never cached so data always comes from the server when online.
-const CACHE = "arogyax-shell-v1";
+const CACHE = "arogyax-shell-v6";
 const SHELL = [
   "index.html",
   "login.html",

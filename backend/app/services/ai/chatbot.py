@@ -5,6 +5,7 @@ If GEMINI_API_KEY is missing the endpoint reports unavailability honestly - neve
 Medical advice is refused.
 """
 
+import os
 import re
 
 from ...extensions import db
@@ -12,7 +13,7 @@ from ...models import ChatMessage, Listing
 from ...utils.security import new_id
 from .listing_assistant import gemini_client
 
-CHAT_MODEL = "gemini-2.5-flash"
+CHAT_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 HISTORY_WINDOW = 10
 
 MEDICAL_PATTERNS = [

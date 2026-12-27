@@ -153,6 +153,7 @@
       tab_my_requests: "My Requests",
       tab_wishlist: "Wishlist",
       tab_messages: "Messages",
+      tab_settings: "Settings",
       safety_advisory: "Clinical Safety Advisory: ArogyaX lists verified durable medical equipment only (medicines & consumables are excluded under the Drugs and Cosmetics Act, 1940). Recipients should verify equipment sizing, calibration, and sanitation with a qualified healthcare professional before use.",
       filter_title: "Filter Equipment (8 Filters)",
       reset_btn: "Reset",
@@ -362,6 +363,22 @@
       resolve_log_btn: "Resolve & Log",
       logged_lbl: "Logged",
 
+      // Admin plain-language guide
+      adm_guide_label: "What this page does",
+      adm_guide_overview: "Overview: see how many live listings are in each equipment category and the items that need your action now.",
+      adm_guide_moderation: "Moderation queue: new listings wait here as PENDING. Approve good items to publish them, or reject an item and give a reason.",
+      adm_guide_users: "Users: verify a user with the Verify button to add a Verified badge, or use Suspend to block an account that breaks the rules.",
+      adm_guide_categories: "Categories: add, rename or remove equipment categories. You can delete a category only when no listing uses it.",
+      adm_guide_reports: "Safety reports: users report unsafe listings or bad conduct. Read each report, then click Resolve & Log to record your action.",
+      adm_guide_verifications: "Verification requests: open the uploaded document, check it, then Approve or Reject the Verified badge request.",
+      adm_guide_analytics: "Analytics: charts of listings by category, state and month. Also shows user sign-ups, request status, reviews and top viewed items.",
+      adm_guide_ai: "AI tools: check AI system status, review suspicious activity, see where equipment is short, and read search signals.",
+      no_photo_yet: "No photo yet",
+      free_price_note: "No payment needed",
+      paid_price_note: "Set by the donor",
+      wishlist_save_lbl: "Save to wishlist",
+      wishlist_saved_lbl: "Remove from wishlist",
+
       // Community features
       a11y: "Accessibility",
       a11y_text_size: "Text size",
@@ -564,6 +581,7 @@
       tab_my_requests: "मेरे अनुरोध",
       tab_wishlist: "पसंदीदा सूची",
       tab_messages: "संदेश",
+      tab_settings: "सेटिंग्स",
       safety_advisory: "चिकित्सीय सुरक्षा सलाह: ArogyaX केवल सत्यापित टिकाऊ चिकित्सा उपकरण सूचीबद्ध करता है (औषधि एवं प्रसाधन सामग्री अधिनियम, 1940 के तहत दवाइयाँ प्रतिबंधित हैं)। उपयोग से पहले योग्य स्वास्थ्य विशेषज्ञ से उपकरण की उपयुक्तता और स्वच्छता की पुष्टि अवश्य करें।",
       filter_title: "उपकरण फ़िल्टर (8 फ़िल्टर)",
       reset_btn: "रीसेट",
@@ -772,6 +790,22 @@
       col_review: "समीक्षा",
       resolve_log_btn: "समाधान दर्ज करें",
       logged_lbl: "दर्ज",
+
+      // Admin plain-language guide
+      adm_guide_label: "यह पेज क्या करता है",
+      adm_guide_overview: "सारांश: हर श्रेणी में कितने लाइव सामान हैं और किन आइटम पर आपको अभी कार्रवाई करनी है।",
+      adm_guide_moderation: "मॉडरेशन कतार: नए सामान PENDING रहते हैं। अच्छे आइटम स्वीकृत करके प्रकाशित करें, या कारण देकर अस्वीकार करें।",
+      adm_guide_users: "उपयोगकर्ता: Verified बैज देने के लिए Verify दबाएँ। नियम तोड़ने वाले खाते को Suspend से रोकें।",
+      adm_guide_categories: "श्रेणियाँ: नई श्रेणी जोड़ें, नाम बदलें या हटाएँ। श्रेणी तभी हटती है जब कोई सामान उसका उपयोग न करे।",
+      adm_guide_reports: "सुरक्षा रिपोर्ट: उपयोगकर्ता असुरक्षित सामान या गलत व्यवहार की रिपोर्ट करते हैं। रिपोर्ट पढ़ें, फिर Resolve & Log दबाकर कार्रवाई दर्ज करें।",
+      adm_guide_verifications: "सत्यापन अनुरोध: अपलोड किया दस्तावेज़ खोलें, जाँचें, और Verified बैज अनुरोध स्वीकृत या अस्वीकार करें।",
+      adm_guide_analytics: "विश्लेषण: श्रेणी, राज्य और महीने के अनुसार सामान के चार्ट। नए उपयोगकर्ता, अनुरोध स्थिति, समीक्षाएँ और सबसे ज़्यादा देखे आइटम भी दिखते हैं।",
+      adm_guide_ai: "AI टूल्स: AI स्थिति देखें, संदिग्ध गतिविधि की समीक्षा करें, कहाँ सामान की कमी है और खोज संकेत देखें।",
+      no_photo_yet: "अभी कोई फोटो नहीं",
+      free_price_note: "कोई भुगतान नहीं",
+      paid_price_note: "दानकर्ता द्वारा तय",
+      wishlist_save_lbl: "विशलिस्ट में सहेजें",
+      wishlist_saved_lbl: "विशलिस्ट से हटाएँ",
 
       // Community features
       a11y: "सुगम्यता",

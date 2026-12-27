@@ -46,6 +46,12 @@
     return () => listeners.delete(fn);
   }
 
+  function normalizeConditionForApi(value) {
+    const map = { NEW: "New", LIKE_NEW: "Like New", "LIKE NEW": "Like New", GOOD: "Good", FAIR: "Fair" };
+    const raw = String(value || "").trim();
+    return map[raw.toUpperCase()] || raw;
+  }
+
   function errText(res) {
     if (res.status === 0) return res.data && res.data.error ? res.data.error : "Network error.";
     return (res.data && res.data.error) || `Request failed (HTTP ${res.status}).`;
@@ -470,7 +476,7 @@
       description: String(payload.description || "").trim(),
       brand: String(payload.brand || "").trim(),
       categoryId: payload.categoryId,
-      condition: payload.condition,
+      condition: normalizeConditionForApi(payload.condition),
       quantity: String(Number(payload.quantity) || 1),
       isFree: payload.isFree ? "true" : "false",
       price: String(payload.isFree ? 0 : Math.max(0, Number(payload.price) || 0)),
@@ -682,6 +688,34 @@
     return { ok: true, user: res.data.user };
   }
 
+  async function updateProfile(payload) {
+    const res = await API.put("/api/auth/profile", payload || {});
+    if (!res.ok) return { ok: false, error: errText(res) };
+    cacheUser(res.data.user);
+    notifyListeners();
+    return { ok: true, user: res.data.user };
+  }
+
+  async function uploadAvatar(file) {
+    if (!file) return { ok: false, error: "Choose a photo first." };
+    const form = new FormData();
+    form.append("avatar", file, file.name || "avatar.jpg");
+    const res = await API.postForm("/api/auth/profile/avatar", form);
+    if (!res.ok) return { ok: false, error: errText(res) };
+    cacheUser(res.data.user);
+    notifyListeners();
+    return { ok: true, user: res.data.user, avatarUrl: res.data.avatarUrl };
+  }
+
+  async function changePassword(currentPassword, newPassword) {
+    const res = await API.put("/api/auth/profile/password", {
+      currentPassword: currentPassword || "",
+      newPassword: newPassword || ""
+    });
+    if (!res.ok) return { ok: false, error: errText(res) };
+    return { ok: true };
+  }
+
   async function logoutUser() {
     await API.post("/api/auth/logout");
     await init();
@@ -756,6 +790,9 @@
     cancelHandover,
     submitReview,
     submitVerification,
+    updateProfile,
+    uploadAvatar,
+    changePassword,
     saveSearch,
     deleteSavedSearch,
     adminBulkListings,

@@ -5,6 +5,7 @@ instead of simulating AI output. Drafts are returned to the seller - listings ar
 """
 
 import json
+import os
 import secrets
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from ...routes.listings import validate_image_file
 from ...utils.security import new_id
 from ...utils.validation import detect_prohibited_medicine
 
-GEMINI_IMAGE_MODEL = "gemini-2.5-flash"
+GEMINI_IMAGE_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 
 def gemini_client():
@@ -36,8 +37,16 @@ def gemini_client():
         return None, f"google-genai unavailable: {exc}"
 
 
-def analyze_image(file_storage, seller_id):
+def analyze_image(file_storage, seller_id, context=None):
     """Save the upload, run OpenCV quality checks, optional YOLO + Gemini VLM. Honest draft output."""
+    context = context or {}
+    ctx_title = (context.get("title") or "").strip()[:120]
+    ctx_brand = (context.get("brand") or "").strip()[:80]
+    ctx_condition = (context.get("condition") or "").strip()[:40]
+    ctx_notes = (context.get("notes") or "").strip()[:400]
+    ctx_category_id = (context.get("categoryId") or "").strip()
+    ctx_category = db.session.get(Category, ctx_category_id) if ctx_category_id else None
+    ctx_category_name = ctx_category.name if ctx_category else ""
     mime, error = validate_image_file(file_storage)
     if error:
         return {"ok": False, "error": error, "status": 400}
@@ -106,12 +115,44 @@ def analyze_image(file_storage, seller_id):
     if client is None:
         vlm["reason"] = client_error
     else:
-        vlm = _gemini_vision(client, saved["path"])
+        vlm = _gemini_vision(client, saved["path"], {
+            "title": ctx_title,
+            "brand": ctx_brand,
+            "condition": ctx_condition,
+            "notes": ctx_notes,
+            "categoryName": ctx_category_name,
+        })
 
     suggested_category = vlm.get("suggestedCategoryId") or (
         detection["labels"][0]["label"] if detection["available"] and detection["labels"] else ""
     )
     damage = vlm.get("damage") or ("Assessment unavailable - VLM not configured." if not vlm["available"] else "")
+
+    # Flag photos that do not show medical equipment or do not match the given details.
+    validity = {
+        "valid": True,
+        "checked": bool(vlm.get("available")),
+        "issue": "",
+        "isMedicalEquipment": vlm.get("isMedicalEquipment"),
+        "isRelated": vlm.get("isRelated"),
+    }
+    if vlm.get("available"):
+        mismatch = (vlm.get("mismatchReason") or "").strip()
+        if vlm.get("isMedicalEquipment") is False:
+            validity["valid"] = False
+            validity["issue"] = mismatch or "The photo does not show durable medical equipment."
+        elif vlm.get("isRelated") is False:
+            validity["valid"] = False
+            validity["issue"] = mismatch or "The photo does not match the given title and category."
+    elif (ctx_title or ctx_category_name) and detection["available"] and detection["labels"]:
+        details_text = f"{ctx_title} {ctx_category_name} {ctx_notes}".lower()
+        labels = [str(l["label"]).lower().replace("_", " ") for l in detection["labels"]]
+        matched = any(lbl in details_text or any(tok in details_text for tok in lbl.split()) for lbl in labels)
+        if labels and not matched:
+            validity["valid"] = False
+            validity["issue"] = f"The photo shows {', '.join(labels)}, which does not match the given title/category."
+    if not validity["valid"]:
+        warnings.insert(0, "Invalid photo: " + validity["issue"])
 
     draft = {
         "title": vlm.get("suggestedTitle", ""),
@@ -121,6 +162,7 @@ def analyze_image(file_storage, seller_id):
         "warnings": warnings,
         "detection": detection,
         "vlm": {"available": vlm["available"], "reason": vlm.get("reason", "")},
+        "validity": validity,
     }
     top_confidence = max((label["confidence"] for label in detection["labels"]), default=0.0)
     analysis = AiAnalysis(
@@ -145,6 +187,8 @@ def analyze_image(file_storage, seller_id):
         "warnings": warnings,
         "detection": detection,
         "vlm": vlm,
+        "damage": damage,
+        "validity": validity,
         "draft": draft,
         "note": "Draft only - nothing is published until the seller submits the listing form.",
     }
@@ -184,8 +228,10 @@ def _yolo_model_path():
     return str(candidate) if candidate.is_file() else None
 
 
-def _gemini_vision(client, image_path):
+def _gemini_vision(client, image_path, context=None):
     from google.genai import types
+
+    context = context or {}
 
     try:
         raw_bytes = Path(image_path).read_bytes()
@@ -196,7 +242,15 @@ def _gemini_vision(client, image_path):
         prompt = (
             "You analyse photos of second-hand medical equipment for an Indian equipment-exchange platform.\n"
             f"Valid categories: {cat_list}.\n"
-            "Respond ONLY with JSON: {\"suggestedCategoryId\": \"<id or empty>\", \"suggestedTitle\": \"<=60 chars>, "
+            f"Seller's given listing details: title='{context.get('title') or 'not given'}', "
+            f"category='{context.get('categoryName') or 'not given'}', "
+            f"condition='{context.get('condition') or 'not given'}', notes='{context.get('notes') or 'none'}'.\n"
+            "Check if the photo shows durable medical equipment and if it matches the seller's title/category. "
+            "If the photo is unrelated (for example a document, handwriting, food, a person, or a different item) "
+            "or is not medical equipment, set isMedicalEquipment or isRelated to false and give a short mismatchReason.\n"
+            "Respond ONLY with JSON: {\"isMedicalEquipment\": true/false, \"isRelated\": true/false, "
+            "\"mismatchReason\": \"<short reason when not related, else empty>\", "
+            "\"suggestedCategoryId\": \"<id or empty>\", \"suggestedTitle\": \"<=60 chars>, "
             "\"suggestedDescription\": \"<2-4 sentences, factual>\", \"damage\": \"<describe ONLY clearly visible damage "
             "like rust, tears, dents, missing parts; if uncertain write 'Possible visible damage detected: <what>'; "
             "if no damage is visible write 'No visible damage detected'; never claim the device works>\"}.\n"
